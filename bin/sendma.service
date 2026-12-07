@@ -1,0 +1,15 @@
+[Unit]
+Description=Sendma – E-Mail-Programm (Server)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=@DIR@
+ExecStart=@NODE@ @DIR@/server/index.js
+Restart=on-failure
+RestartSec=2
+StandardOutput=append:%h/.cache/sendma/server.log
+StandardError=append:%h/.cache/sendma/server.log
+
+[Install]
+WantedBy=default.target

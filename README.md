@@ -1,5 +1,48 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+<img src="assets/sendma-icon.svg" width="72" height="72" alt="">
 
 # Sendma
 
-Created in [T3 Code](https://t3.codes).
+Dein E-Mail-Programm für Linux: **empfangen, senden, durchsuchen** – mit bunter, animierter Oberfläche im Stil von Medina und Cleana.
+
+## Starten
+
+```bash
+npm install                # einmalig
+./bin/install-desktop.sh   # einmalig: Server-Dienst, Startmenü-Eintrag und Symbol einrichten
+./bin/sendma               # oder „Sendma“ im Startmenü
+```
+
+Sendma öffnet ein eigenes Programmfenster (GTK + WebKit, `bin/sendma-app.py`) und merkt sich Größe und Position
+(`~/.config/sendma/window.json`). Der Server läuft als Benutzerdienst `sendma.service` (Port 7796, nur 127.0.0.1)
+und startet mit der Anmeldung, damit neue Mails auch ohne offenes Fenster gemeldet werden. Zustand: `systemctl --user status sendma`.
+
+## Was Sendma kann
+
+| Bereich | Funktionen |
+|---|---|
+| **Konten** | Beliebig viele IMAP/SMTP-Konten · Assistent findet die Server-Einstellungen selbst (Autoconfig des Anbieters, Thunderbird-Anbieterdatenbank, MX-Eintrag) · Verbindungstest · Farbe, Absendername, Signatur je Konto · SSL/TLS, STARTTLS |
+| **Empfangen** | Neue Mails im Posteingang kommen sofort an (IMAP IDLE), übrige Ordner im einstellbaren Abstand · Desktop-Benachrichtigung + Hinweiston · Ordnerbaum mit Ungelesen-Zählern · Speicherbelegung (Quota) |
+| **Volltextsuche** | Durchsucht Betreff, Absender, Empfänger, ganzen Text und Anhangnamen aller Konten (SQLite FTS5) · Umlaute/Akzente egal · Wortanfänge, „Wortfolgen“, ODER · Filter `von:` `an:` `betreff:` `anhang:` `hat:anhang` `ist:ungelesen` `ist:markiert` `nach:` `vor:` `in:` · Vorschläge (Personen, letzte Suchen) |
+| **Treffer finden** | Jedes Suchwort in eigener Farbe markiert – in der Liste und in der geöffneten Mail · springt direkt zur ersten Fundstelle · Treffer-Navigation (Enter/F3, Umschalt+Enter) · Suche in der offenen Mail (Strg+F) |
+| **Ansichten** | Spalten · Lesebereich unten · Nur Liste · Karten · Konversationen ein/aus · komfortabel/kompakt · verschiebbare Trennlinie · abwechselnde Zeilenfarben · Vorschautext aus/1/2/3 Zeilen · Konto-Etikett an/aus · Sammelansichten Posteingang, Ungelesen, Markiert, Zurückgestellt, Mit Anhang, Gesendet, Spam, Papierkorb über alle Konten |
+| **Übersicht** | Animierte Startseite: Zähler, Verlauf 30 Tage, Aktivität nach Wochentag/Uhrzeit, häufigste Absender, Speicher je Konto, Ordnerverteilung, ungelesene/markierte Mails, größte Anhänge |
+| **Lesen** | Konversationen · HTML-Mails abgeschottet (keine Skripte), externe Bilder blockiert bis zur Freigabe (pro Absender merkbar) · Anhänge mit Vorschau, Speichern, Öffnen · Drucken · Quelltext · als .eml speichern · Newsletter abbestellen |
+| **Schreiben** | Formatierter Text oder reiner Text · Empfänger mit Vorschlägen aus den Kontakten · Cc/Bcc · Anhänge per Ziehen & Ablegen · Signatur · Vorlagen · Wichtig-Kennzeichen · Lesebestätigung · Entwürfe speichern sich selbst · Warnung „Anhang vergessen?“ |
+| **Senden** | Rückgängig-Frist (einstellbar) · Später senden (geplant) · Postausgang mit Wiederholen · Kopie in „Gesendet“ |
+| **Ordnen** | Archivieren, Löschen (Papierkorb), Spam, Verschieben (auch per Ziehen auf einen Ordner), Markieren, Ungelesen – auch ohne Öffnen über die Knöpfe beim Darüberfahren oder per Rechtsklick · Mehrfachauswahl · Zurückstellen (Mail kommt zur gewählten Zeit wieder) · Regeln für neue Mails · Ordner anlegen/umbenennen/löschen |
+| **Kalender** | Monat, Woche, Tag, Liste · Mini-Kalender · eigene Kalender (nur auf diesem Rechner) mit Farben · Termine mit Ort, Beschreibung, Link, Wiederholung (täglich, werktags, wöchentlich, monatlich, jährlich; bis Datum oder Anzahl), Erinnerung (Desktop-Hinweis) · Termine per Ziehen verschieben · einzelnen Termin einer Serie löschen · Einladungen (.ics) aus Mails übernehmen · „Nächste Termine“ auf der Übersicht |
+| **Kalender-Abgleich** | CalDAV in beide Richtungen (Nextcloud, iCloud, mailbox.org, Posteo, andere) · Google Kalender über eigene OAuth-Zugangskennung aus der Google Cloud Console · Abgleich alle 10 Minuten und nach jeder Änderung |
+| **Kontakte** | Eigenes Adressbuch „Meine Kontakte“ (Telefon, Mobil, Firma, Position, Adresse, Webseite, Geburtstag, Notiz) getrennt von automatisch gesammelten Adressen · Ansichten Kacheln, Liste, A–Z · Kontakt direkt aus einer Mail anlegen (Klick auf Absender oder Empfänger, Rechtsklick in der Liste) · Favoriten |
+| **Symbol neben der Uhr** | Roter Punkt bei ungelesenen Mails · Menü mit Anzahl, „Sendma öffnen“, „Neue E-Mail“, „Alle Konten abrufen“, „Beenden“ · Schließen verkleinert ins Symbol · auf Wunsch Start beim Anmelden im Hintergrund (`./bin/sendma --tray`) |
+| **Allgemein** | 5 Farbwelten (darunter „Schlicht“ hell/dunkel ohne bunte Farben) · Ansichtsgröße wie im Browser (Strg+/−/0) · Mindestgröße des Fensters passend zur Ansichtsgröße · Hell/Dunkel/wie System · animierter Hintergrund (abschaltbar) · einklappbare Seitenleiste (Strg+B) · Vollbild (F11) · viele Tastenkürzel (`?`) · alle Menüs und Hinweise im eigenen Design |
+
+## Daten & Sicherheit
+
+- Datenbank, Einstellungen, verschlüsselte Passwörter: `~/.config/sendma/` (Rechte 700/600). Schlüssel: `secret.key`.
+- Zwischenspeicher (Anhänge, Uploads) und Server-Protokoll: `~/.cache/sendma/`.
+- Die Oberfläche ist nur über 127.0.0.1 erreichbar und mit einem Zugangsschlüssel (`~/.config/sendma/token`) geschützt.
+- An externe Stellen geht bei der Einrichtung nur der Domainname (für die automatische Erkennung).
+
+Benötigt: Node.js ≥ 22.5 (eingebautes SQLite), Python 3 mit GTK 3 + WebKit2GTK 4.1. Für E-Mail wird keine OAuth-Anmeldung unterstützt (z. B. Outlook.com); OAuth gibt es nur für den Google Kalender.
+
+Serientermine werden beim Bearbeiten als ganze Serie geändert; einzelne Termine einer Serie können gelöscht, aber nicht einzeln abgeändert werden.

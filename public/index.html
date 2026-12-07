@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="de" data-theme="aurora">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sendma</title>
+  <meta name="color-scheme" content="dark light">
+  <script>try{var s=JSON.parse(localStorage.getItem("sendma.look")||"null");if(s){document.documentElement.dataset.theme=s.theme||"aurora";var m=s.mode==="system"?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):s.mode;document.documentElement.dataset.mode=m||"dark";if(s.collapsed)document.documentElement.classList.add("side-collapsed");if(s.animatedBg===false)document.documentElement.classList.add("no-anim-bg")}}catch(e){}</script>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+  <script type="module" src="/js/main.js"></script>
+</head>
+<body>
+  <div class="bg" aria-hidden="true"><i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i><i class="blob b4"></i></div>
+  <div class="grain" aria-hidden="true"></div>
+
+  <div class="shell">
+    <nav class="sidebar" aria-label="Hauptnavigation">
+      <div class="side-head">
+        <a class="brand" href="#/" aria-label="Sendma Übersicht">
+          <span class="brand-mark"><img src="/icon.svg" alt=""></span>
+          <span class="brand-name">sendma</span>
+        </a>
+        <button class="side-toggle" id="side-toggle" data-tip="Seitenleiste ein-/ausklappen (Strg+B)"><i data-icon="chevLeft"></i></button>
+      </div>
+      <button class="compose-btn" id="compose-btn" data-tip-side="Neue E-Mail (C)"><i data-icon="pen"></i><span>Neue E-Mail</span></button>
+      <div class="side-scroll" id="side-scroll">
+        <div class="nav-links" id="nav-main"></div>
+        <div class="nav-accounts" id="nav-accounts"></div>
+      </div>
+      <div class="nav-bottom">
+        <a href="#/calendar" data-nav="calendar" data-tip-side="Kalender" style="--c1:var(--c-cal-1);--c2:var(--c-cal-2)"><i data-icon="calendar"></i><span>Kalender</span></a>
+        <a href="#/contacts" data-nav="contacts" data-tip-side="Kontakte" style="--c1:var(--c-contacts-1);--c2:var(--c-contacts-2)"><i data-icon="users"></i><span>Kontakte</span></a>
+        <a href="#/settings" data-nav="settings" data-tip-side="Einstellungen" style="--c1:var(--c-home-1);--c2:var(--c-home-2)"><i data-icon="settings"></i><span>Einstellungen</span></a>
+        <div class="clock" id="clock"></div>
+      </div>
+    </nav>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="search" id="search">
+          <i data-icon="search" class="search-ico"></i>
+          <input id="search-input" type="search" placeholder="Alle E-Mails durchsuchen …  (z. B. von:anna anhang:rechnung)" autocomplete="off" spellcheck="false">
+          <kbd class="search-kbd">/</kbd>
+          <button class="icon-btn sm" id="search-help" data-tip="Suchhilfe"><i data-icon="help"></i></button>
+        </div>
+        <div class="top-actions">
+          <button class="sync-chip" id="sync-chip" hidden><span class="spinner"></span><span id="sync-text"></span></button>
+          <button class="icon-btn" id="sync-btn" data-tip="Alle Konten abrufen"><i data-icon="refresh"></i></button>
+          <button class="icon-btn" id="mode-btn" data-tip="Hell/Dunkel umschalten"><i data-icon="sun"></i></button>
+          <button class="icon-btn" id="full-btn" data-tip="Vollbild (F11)"><i data-icon="expand"></i></button>
+        </div>
+      </header>
+      <main id="view" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <div id="compose-root"></div>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <div class="tooltip" id="tooltip" role="tooltip"></div>
+</body>
+</html>

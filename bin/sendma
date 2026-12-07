@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Startet Sendma: eigenes Programmfenster (GTK + WebKit, wie Medina und Cleana).
+# Der Server läuft als Benutzerdienst und wird vom Fenster bei Bedarf gestartet.
+set -uo pipefail
+DIR="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+
+if python3 -c "import gi; gi.require_version('Gtk','3.0'); gi.require_version('WebKit2','4.1'); from gi.repository import Gtk, WebKit2" >/dev/null 2>&1; then
+  exec python3 "$DIR/bin/sendma-app.py" "$@"
+fi
+
+# Ersatzweg ohne WebKitGTK: Chrome im App-Modus
+PORT="${SENDMA_PORT:-7796}"
+URL="http://127.0.0.1:${PORT}"
+server_ok() { curl -fs -m 2 "${URL}/api/ping" >/dev/null 2>&1; }
+if ! server_ok; then
+  systemctl --user start sendma.service 2>/dev/null || (cd "$DIR" && nohup node server/index.js >>"${HOME}/.cache/sendma/server.log" 2>&1 &)
+  for _ in $(seq 1 75); do server_ok && break; sleep 0.2; done
+fi
+TOKEN="$(cat "${HOME}/.config/sendma/token" 2>/dev/null)"
+for b in google-chrome google-chrome-stable chromium chromium-browser; do
+  if command -v "$b" >/dev/null 2>&1; then
+    exec "$b" --app="${URL}/?t=${TOKEN}" --class=Sendma --name=sendma --user-data-dir="${HOME}/.config/sendma/browser" \
+      --no-first-run --no-default-browser-check --window-size=1440,920 "$@"
+  fi
+done
+exec xdg-open "${URL}/?t=${TOKEN}"
