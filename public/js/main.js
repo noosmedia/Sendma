@@ -7,7 +7,7 @@ import * as contacts from './views/contacts.js';
 import * as settings from './views/settings.js';
 import * as boxes from './views/boxes.js';
 import * as calendar from './views/calendar.js';
-import { openCompose } from './compose.js';
+import { openCompose, IS_COMPOSE_WIN, startComposeWindow, fromCompose } from './compose.js';
 import { initSearch, setSearchText, showSearchHelp } from './search.js';
 import { initControls } from './controls.js';
 
@@ -322,6 +322,14 @@ function toggleFull() {
 async function init() {
   hydrateIcons();
   initControls();
+  if (IS_COMPOSE_WIN) {
+    try { await refreshState(); } catch (e) { toast('Sendma-Server nicht erreichbar', { type: 'err' }); return; }
+    const es = new EventSource('/api/events');
+    es.addEventListener('settings', (e) => { Object.assign(S.settings, JSON.parse(e.data)); applyLook(); });
+    startComposeWindow();
+    return;
+  }
+  window.sendmaFromCompose = fromCompose;
   try { await refreshState(); }
   catch (e) { view.innerHTML = `<div class="empty"><h3>Sendma-Server nicht erreichbar</h3><p>${esc(e.message)}</p></div>`; return; }
   renderSidebar();

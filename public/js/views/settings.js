@@ -122,19 +122,46 @@ export function openWizard(acc = null) {
         <label class="field">Postausgangs-Server (SMTP)<input class="input" data-k="smtp_host" value="${esc(c.smtp_host || '')}"></label>
         <div class="row"><label class="field" style="width:100px">Port<input class="input" data-k="smtp_port" type="number" value="${esc(c.smtp_port || 465)}"></label><label class="field grow">Verschlüsselung${secSel('smtp_secure', c.smtp_secure ?? 1)}</label></div>
         <div class="field full">Farbe<div class="swatches">${S.colors.map((col) => `<button type="button" data-color="${col}" class="${col === c.color ? 'on' : ''}" style="background:${col}"></button>`).join('')}</div></div>
-        <label class="field full">Signatur (wird unter neue E-Mails gesetzt; einfacher Text oder HTML)<textarea class="input" data-k="signature" rows="4" placeholder="Viele Grüße&#10;Max Mustermann">${esc(c.signature || '')}</textarea></label>
+        <div class="field full sig-field">
+          <div class="sig-head"><span>Signatur (wird unter neue E-Mails gesetzt)</span><div class="seg" data-sigmode><button type="button" data-m="text">Einfacher Text</button><button type="button" data-m="html">HTML</button></div></div>
+          <textarea class="input" data-k="signature" rows="5" spellcheck="false">${esc(c.signature || '')}</textarea>
+          <div class="sig-prev-lbl">Vorschau – so sieht die Signatur beim Empfänger aus</div>
+          <iframe class="sig-prev" sandbox title="Vorschau der Signatur"></iframe>
+        </div>
       </div>
       <div id="wz-test" style="margin-top:14px"></div>
       <div class="actions">${editing ? '' : '<button class="btn" data-back>Zurück</button>'}<button class="btn" data-close>Abbrechen</button><button class="btn" data-test>${icon('zap')}Verbindung testen</button><button class="btn primary" data-save>${icon('check')}${editing ? 'Speichern' : 'Konto hinzufügen'}</button></div>`;
     el.querySelectorAll('[data-color]').forEach((b) => (b.onclick = () => { c.color = b.dataset.color; el.querySelectorAll('[data-color]').forEach((x) => x.classList.toggle('on', x === b)); }));
     el.querySelector('[data-back]')?.addEventListener('click', () => { collect(); st.step = 1; draw(); });
     el.querySelector('[data-close]').onclick = m.close;
+    // Signatur: einfacher Text oder HTML, mit Vorschau
+    const sigTa = el.querySelector('[data-k="signature"]');
+    const sigPrev = el.querySelector('.sig-prev');
+    let sigMode = /<[a-z][\s\S]*>/i.test(c.signature || '') ? 'html' : 'text';
+    const sigRender = () => {
+      const v = sigTa.value;
+      const body = sigMode === 'html' ? cleanSigHtml(v) : esc(v).replace(/\n/g, '<br>');
+      sigPrev.srcdoc = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src * data:; style-src 'unsafe-inline'"><style>body{margin:12px 14px;font:14px/1.5 system-ui,sans-serif;color:#202124;background:#fff}</style><body>${body ? '-- <br>' + body : '<span style="color:#888">(keine Signatur)</span>'}</body>`;
+    };
+    const sigSet = (mode) => {
+      sigMode = mode;
+      el.querySelectorAll('[data-sigmode] button').forEach((b) => b.classList.toggle('on', b.dataset.m === mode));
+      sigTa.classList.toggle('code', mode === 'html');
+      sigTa.placeholder = mode === 'html' ? '<p>Viele Grüße<br><b>Max Mustermann</b></p>\n<p style="color:#666">Firma GmbH · Tel. 0123 456789</p>' : 'Viele Grüße\nMax Mustermann';
+      sigRender();
+    };
+    el.querySelector('[data-sigmode]').onclick = (e) => { const b = e.target.closest('[data-m]'); if (b) sigSet(b.dataset.m); };
+    sigTa.addEventListener('input', sigRender);
+    sigSet(sigMode);
     el.querySelector('[data-test]').onclick = () => test();
     el.querySelector('[data-save]').onclick = () => save();
   }
 
   function collect() {
     const c = st.cfg;
+    // Einfacher Text: spitze Klammern nicht als HTML deuten lassen
+    const sm = el.querySelector('[data-sigmode] .on')?.dataset.m;
+    if (sm === 'text') { const ta = el.querySelector('[data-k="signature"]'); if (/<[a-z][\s\S]*>/i.test(ta.value)) ta.value = ta.value.replace(/</g, '‹').replace(/>/g, '›'); }
     for (const k of ['name', 'display_name', 'username', 'imap_host', 'smtp_host', 'signature']) c[k] = val(k);
     for (const k of ['imap_port', 'smtp_port', 'imap_secure', 'smtp_secure']) c[k] = Number(val(k));
     const pw = val('password'); if (pw || !editing) c.password = pw;
@@ -351,4 +378,13 @@ function drawAbout() {
       <div class="set-row"><div class="lbl"><b>Datenbank & Einstellungen</b><span><code>~/.config/sendma/sendma.db</code></span></div></div>
       <div class="set-row"><div class="lbl"><b>Zwischenspeicher</b><span><code>~/.cache/sendma</code> (Anhänge, Protokoll) – kann gelöscht werden</span></div></div>
       <div class="set-row"><div class="lbl"><b>HTML-Mails</b><span>werden abgeschottet angezeigt: Skripte laufen nie, externe Inhalte nur nach Freigabe.</span></div></div></div>`;
+}
+
+// HTML-Signatur von Skripten befreien (auch für die Vorschau)
+export function cleanSigHtml(html) {
+  return String(html || '')
+    .replace(/<script[\s\S]*?<\/script\s*>/gi, '')
+    .replace(/<(iframe|object|embed|form|meta|link|base)[^>]*>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1="#"');
 }

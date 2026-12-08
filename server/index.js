@@ -514,6 +514,24 @@ async function api(req, res, url) {
     fs.writeFileSync(path.join(UPLOAD_DIR, id), buf, { mode: 0o600 });
     return json(res, { uploadId: id, filename: decodeURIComponent(req.headers['x-filename'] || 'Datei'), size: buf.length, type: req.headers['content-type'] || 'application/octet-stream' });
   }
+  // Datei vom eigenen Rechner per Pfad übernehmen (Ziehen & Ablegen aus dem Dateimanager ins Schreibfenster:
+  // das Programmfenster liefert dabei nur file://-Adressen, nicht den Dateiinhalt)
+  if (p === '/upload-local' && M === 'POST') {
+    const b = await readJson(req);
+    let file;
+    try { file = decodeURIComponent(new URL(String(b.uri || '')).pathname); } catch { return fail(res, 'Ungültige Datei'); }
+    if (!String(b.uri || '').startsWith('file://')) return fail(res, 'Nur Dateien vom eigenen Rechner');
+    let st;
+    try { st = fs.statSync(file); } catch { return fail(res, 'Datei nicht gefunden', 404); }
+    if (!st.isFile()) return fail(res, 'Ordner können nicht angehängt werden');
+    if (st.size > 50 * 1024 * 1024) return fail(res, 'Datei ist größer als 50 MB');
+    const id = crypto.randomUUID();
+    fs.copyFileSync(file, path.join(UPLOAD_DIR, id));
+    fs.chmodSync(path.join(UPLOAD_DIR, id), 0o600);
+    let type = 'application/octet-stream';
+    try { type = execFileSync('file', ['--mime-type', '-b', file], { encoding: 'utf8' }).trim() || type; } catch {}
+    return json(res, { uploadId: id, filename: path.basename(file), size: st.size, type });
+  }
   if (p === '/send' && M === 'POST') {
     const b = await readJson(req);
     const acc = db.prepare('SELECT id FROM accounts WHERE id = ?').get(Number(b.accountId));

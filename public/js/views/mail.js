@@ -28,6 +28,7 @@ export function render(container, r) {
             <button data-f="all" class="on">Alle</button><button data-f="unread">Ungelesen</button><button data-f="flagged">${icon('flag')}</button><button data-f="attach">${icon('paperclip')}</button>
           </div>
           <span class="grow"></span>
+          <button class="icon-btn sm" id="lv-selall" data-tip="Alle E-Mails der Liste auswählen">${icon('checkSquare')}</button>
           <button class="icon-btn sm" id="lv-threads" data-tip="Als Konversationen gruppieren">${icon('layers')}</button>
           <button class="icon-btn sm" id="lv-preview" data-tip="Vorschau: wie viel Text je E-Mail">${icon('eye')}</button>
           <button class="icon-btn sm" id="lv-density" data-tip="Kompakte Liste">${icon('dash')}</button>
@@ -238,6 +239,12 @@ function emptyState(ic, title, text) {
 function renderBulk() {
   const bar = $('#lv-bulk');
   const n = st.checked.size;
+  const sa = $('#lv-selall');
+  if (sa) {
+    const all = n > 0 && st.items.every((m) => st.checked.has(m.id));
+    sa.classList.toggle('on', all);
+    sa.dataset.tip = all ? 'Auswahl aufheben' : 'Alle E-Mails der Liste auswählen';
+  }
   if (!n) { bar.hidden = true; return; }
   bar.hidden = false;
   bar.innerHTML = `<b>${n} ausgewählt</b>
@@ -433,6 +440,11 @@ function bind() {
     if (act === 'all') { st.items.forEach((m) => st.checked.add(m.id)); patchItems(); return; }
     quick(act, [...st.checked], b);
   });
+  $('#lv-selall').onclick = () => {
+    const all = st.items.length && st.items.every((m) => st.checked.has(m.id));
+    if (all) st.checked.clear(); else st.items.forEach((m) => st.checked.add(m.id));
+    patchItems();
+  };
   $('#lv-filter').addEventListener('click', (e) => {
     const b = e.target.closest('[data-f]'); if (!b) return;
     st.filter = st.filter === b.dataset.f ? 'all' : b.dataset.f;

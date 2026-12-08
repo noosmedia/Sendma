@@ -79,7 +79,7 @@ function cardHtml(m, i, collapsed) {
     </dl>
     ${remoteBlocked ? `<div class="remote-bar">${icon('lock')}<span class="rb-text">Externe Bilder wurden blockiert, damit der Absender nicht sieht, dass du die Mail geöffnet hast.</span>
       <span class="rb-acts"><button class="btn sm" data-act="loadimg">Bilder laden</button><button class="btn sm ghost" data-act="trust" data-tip="Bilder von ${esc(m.from_addr)} immer laden">Immer für diesen Absender</button></span></div>` : ''}
-    <div class="mc-body">${m.loadError ? `<div class="note warn">Inhalt konnte nicht geladen werden: ${esc(m.loadError)}</div>` : m.html ? '<iframe sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="Inhalt der E-Mail"></iframe>' : `<div class="plain">${plainHtml(m.text) || '<span class="muted">(kein Text)</span>'}</div>`}</div>
+    <div class="mc-body">${m.loadError ? `<div class="note warn">Inhalt konnte nicht geladen werden: ${esc(m.loadError)}</div>` : m.html ? '<iframe sandbox="allow-same-origin allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="Inhalt der E-Mail"></iframe>' : `<div class="plain">${plainHtml(m.text) || '<span class="muted">(kein Text)</span>'}</div>`}</div>
     ${atts.length ? `<div class="mc-atts">${atts.map((a) => `<div class="att" data-part="${esc(a.part)}" title="${esc(a.filename)}">
       <span class="thumb" style="--h:${hue(a.type)}">${/^image\/(png|jpe?g|gif|webp|bmp)/i.test(a.type) ? `<img loading="lazy" src="/api/messages/${m.id}/attachment/${encodeURIComponent(a.part)}" alt="">` : esc(fileBadge(a))}</span>
       <span class="meta"><b>${esc(a.filename)}</b><span>${fmtSize(a.size)}</span></span>
@@ -128,6 +128,8 @@ function mountIframe(card, m, allowRemote) {
         else if (/^https?:/i.test(href)) { api('/open-external', { body: { url: href } }); toast('Link wird im Browser geöffnet', { icon: 'external', sub: href, ms: 2500 }); }
         else if (href.startsWith('#')) { const t = d.getElementById(href.slice(1)) || d.querySelector(`[name="${CSS.escape(href.slice(1))}"]`); if (t) scrollToEl(t, ifr); }
       });
+      // Klicks im Mailtext erreichen das Programm sonst nicht – offene Menüs würden offen bleiben
+      d.addEventListener('mousedown', (e) => { if (e.button === 0) ifr.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); });
       d.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         const r = ifr.getBoundingClientRect();
@@ -216,7 +218,7 @@ function expand(card) {
 // ---------- Anzeige ----------
 export function emptyReader(root, text = 'Wähle eine E-Mail aus der Liste aus.') {
   ctx = null;
-  root.innerHTML = `<div class="reader-empty"><div><div class="art"><div class="env"></div><div class="plane">${icon('send').replace('<i ', '<i style="width:100%;height:100%" ')}</div></div><h3>Nichts ausgewählt</h3><p>${esc(text)}</p></div></div>`;
+  root.innerHTML = `<div class="reader-empty"><div><div class="art"><div class="env"><svg viewBox="0 0 140 100" preserveAspectRatio="none" aria-hidden="true"><path d="M10 12 L70 58 L130 12"/></svg></div><div class="plane"><svg viewBox="-6 -6 60 60" overflow="visible" aria-hidden="true"><defs><linearGradient id="rp-paper" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e0e7ff"/></linearGradient><filter id="rp-neon" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.6"/></filter></defs><g transform="rotate(8 24 24)"><path d="M2 22 L46 4 L34 44 L24 30 Z" fill="#a5b4fc" opacity=".5" filter="url(#rp-neon)"/><path d="M2 22 L46 4 L34 44 L24 30 Z" fill="url(#rp-paper)" stroke="#a5b4fc" stroke-width=".8" stroke-linejoin="round"/><path d="M24 30 L46 4 L19 26 Z" fill="#c7d2fe"/><path d="M24 30 L22 40 L28 35 Z" fill="#a5b4fc"/></g></svg></div></div><h3>Nichts ausgewählt</h3><p>${esc(text)}</p></div></div>`;
 }
 
 export async function showMessage(root, id, { terms = [], threads = true, onAction, onBack, listMode = false } = {}) {

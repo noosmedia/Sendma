@@ -86,6 +86,7 @@ def load_state():
 
 
 def save_state(st):
+    st = {**load_state(), **st}  # andere Einträge (z. B. Schreibfenster) behalten
     try:
         os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
         tmp = STATE_FILE + ".tmp"
@@ -196,6 +197,9 @@ def main():
         def on_msg(_m, js_result):
             try:
                 data = json.loads(js_result.get_js_value().to_string())
+                if data.get("composeWindow"):
+                    open_compose_window(str(data["composeWindow"]))
+                    return
                 z = float(data.get("zoom", 1))
                 if 0.5 <= z <= 2:
                     view.set_zoom_level(z)
@@ -299,6 +303,129 @@ def main():
         state["win"] = win
         state["view"] = view
         return win
+
+    # ---------------------------------------------- Eigenes Schreibfenster
+    # Neue E-Mail / Antworten öffnen sich in einem eigenen Desktop-Fenster (frei verschiebbar, auch neben Sendma).
+    def open_compose_window(key):
+        main_win = state["win"]
+        try:
+            z = float(state["settings"].get("zoom", 1) or 1)
+        except Exception:
+            z = 1.0
+        geo = load_state().get("compose", {})
+        cw = Gtk.ApplicationWindow(application=app, title="Neue E-Mail")
+        try:
+            cw.set_icon_from_file(ICON)
+        except Exception:
+            pass
+        cw.set_size_request(round(620 * z), round(520 * z))
+        w, h = geo.get("width", round(900 * z)), geo.get("height", round(820 * z))
+        cw.set_default_size(w, h)
+        if "x" in geo and "y" in geo and on_screen(geo["x"], geo["y"], w, h):
+            cw.move(geo["x"], geo["y"])
+        elif main_win is not None and main_win.get_visible():
+            mx, my = main_win.get_position()
+            mw, mh = main_win.get_size()
+            cw.move(mx + max(0, (mw - w) // 2), my + max(0, (mh - h) // 2))
+        else:
+            cw.set_position(Gtk.WindowPosition.CENTER)
+
+        ucm = WebKit2.UserContentManager()
+        ucm.register_script_message_handler("sendma")
+        view = WebKit2.WebView.new_with_user_content_manager(ucm)
+        ws = WebKit2.Settings()
+        ws.set_enable_developer_extras("--dev" in sys.argv)
+        ws.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.ALWAYS)
+        ws.set_enable_smooth_scrolling(True)
+        ws.set_javascript_can_access_clipboard(True)
+        ws.set_enable_back_forward_navigation_gestures(False)
+        view.set_settings(ws)
+        view.set_zoom_level(z)
+        view.set_background_color(Gdk.RGBA(0.027, 0.024, 0.102, 1))
+        cgeo = {"width": w, "height": h, "x": geo.get("x"), "y": geo.get("y")}
+
+        def close_compose():
+            save_state({"compose": {k: v for k, v in cgeo.items() if v is not None}})
+            cw.destroy()
+
+        def on_cmsg(_m, js_result):
+            try:
+                data = json.loads(js_result.get_js_value().to_string())
+            except Exception:
+                return
+            if data.get("closeWindow"):
+                GLib.idle_add(close_compose)
+            elif "toMain" in data and state["view"] is not None:
+                code = "window.sendmaFromCompose && window.sendmaFromCompose(%s)" % json.dumps(data["toMain"])
+                state["view"].run_javascript(code, None, None, None)
+            elif data.get("composeWindow"):
+                open_compose_window(str(data["composeWindow"]))
+            elif "zoom" in data:
+                try:
+                    zz = float(data["zoom"])
+                    if 0.5 <= zz <= 2:
+                        view.set_zoom_level(zz)
+                except Exception:
+                    pass
+
+        ucm.connect("script-message-received::sendma", on_cmsg)
+
+        def open_external(uri):
+            try:
+                Gtk.show_uri_on_window(cw, uri, Gtk.get_current_event_time())
+            except Exception:
+                subprocess.Popen(["xdg-open", uri])
+
+        def on_policy(v, decision, dtype):
+            if dtype == WebKit2.PolicyDecisionType.NEW_WINDOW_ACTION:
+                open_external(decision.get_navigation_action().get_request().get_uri())
+                decision.ignore()
+                return True
+            if dtype == WebKit2.PolicyDecisionType.NAVIGATION_ACTION:
+                uri = decision.get_navigation_action().get_request().get_uri()
+                if uri.startswith(("about:", "data:", "blob:")):
+                    return False
+                if not uri.startswith(f"http://127.0.0.1:{PORT}"):
+                    open_external(uri)
+                    decision.ignore()
+                    return True
+            return False
+
+        def on_create(v, action):
+            uri = action.get_request().get_uri()
+            if uri and not uri.startswith("about:"):
+                open_external(uri)
+            return None
+
+        view.connect("decide-policy", on_policy)
+        view.connect("create", on_create)
+        view.connect("context-menu", lambda *a: "--dev" not in sys.argv)
+        view.connect("notify::title", lambda v, _p: cw.set_title(v.get_title() or "Neue E-Mail"))
+
+        def on_cconf(widget, _e):
+            ww, hh = widget.get_size()
+            xx, yy = widget.get_position()
+            cgeo.update(width=ww, height=hh, x=xx, y=yy)
+            return False
+
+        # Fenster-X: erst die Abfrage im Schreibfenster (Weiter bearbeiten / Verwerfen / Als Entwurf speichern)
+        def on_cdelete(_w, _e):
+            def done(v, res):
+                try:
+                    ok = v.run_javascript_finish(res).get_js_value().to_boolean()
+                except Exception:
+                    ok = False
+                if not ok:
+                    close_compose()
+            view.run_javascript("typeof window.sendmaRequestClose === 'function' ? (window.sendmaRequestClose(), true) : false", None, done, None)
+            return True
+
+        cw.connect("configure-event", on_cconf)
+        cw.connect("delete-event", on_cdelete)
+        view.load_uri(URL + "?compose=" + key)
+        cw.add(view)
+        cw.show_all()
+        cw.present()
 
     def show_window(*_):
         if state["win"] is None:

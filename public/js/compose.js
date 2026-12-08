@@ -1,9 +1,22 @@
 // Sendma – Schreibfenster
-import { $, $$, h, esc, icon, api, toast, errToast, menu, avatar, fmtDate, fmtSize, confirmBox, promptBox, debounce } from './ui.js';
+import { $, $$, h, esc, icon, api, toast, errToast, menu, avatar, fmtDate, fmtSize, confirmBox, promptBox, debounce, modal } from './ui.js';
 import { S, accountById, fire } from './store.js';
 import { pickDateTime } from './reader.js';
+import { cleanSigHtml } from './views/settings.js';
 
 let cur = null; // offenes Schreibfenster
+
+// Im Programmfenster (WebKitGTK) öffnet sich jede neue E-Mail in einem eigenen, frei verschiebbaren Fenster.
+// Im Browser (ohne Fenster-Brücke) bleibt es bei der Fläche innerhalb der Seite.
+const bridge = () => window.webkit?.messageHandlers?.sendma;
+export const IS_COMPOSE_WIN = new URLSearchParams(location.search).has('compose');
+const post = (o) => bridge()?.postMessage(JSON.stringify(o));
+// Rückmeldung an das Hauptfenster (Meldungen wie „Wird gesendet …“ mit „Rückgängig“)
+function tellMain(o) { if (IS_COMPOSE_WIN) post({ toMain: o }); else fromCompose(o); }
+export function fromCompose(o) {
+  if (o.toast) toast(o.toast, { icon: o.icon || 'draft', ms: 2500 });
+  if (o.sent) sentToast(o.sent, o.sendAt, o.subject);
+}
 
 
 function parseAddrs(text) {
@@ -23,7 +36,7 @@ const prefix = (p, subj) => (new RegExp(`^(${p === 'AW' ? 're|aw|antw|sv|odp' : 
 function sigHtml(acc) {
   const sig = acc?.signature?.trim();
   if (!sig) return '';
-  const body = /<[a-z][\s\S]*>/i.test(sig) ? sig : esc(sig).replace(/\n/g, '<br>');
+  const body = /<[a-z][\s\S]*>/i.test(sig) ? cleanSigHtml(sig) : esc(sig).replace(/\n/g, '<br>');
   return `<div class="sig" data-sig="1">-- <br>${body}</div>`;
 }
 
@@ -69,9 +82,17 @@ function buildFrom(opts) {
   return d;
 }
 
-export function openCompose(opts = {}) {
+export async function openCompose(opts = {}) {
   if (!S.accounts.length) { toast('Bitte zuerst ein E-Mail-Konto einrichten', { type: 'err', action: () => (location.hash = '#/settings/accounts'), actionLabel: 'Einrichten' }); return; }
-  if (cur) { cur.saveNow(); cur.close(true); }
+  if (!IS_COMPOSE_WIN && bridge()) {
+    const key = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    try {
+      localStorage.setItem('sendma.compose.' + key, JSON.stringify(opts));
+      post({ composeWindow: key });
+      return;
+    } catch { /* Übergabe nicht möglich → wie bisher im App-Fenster */ }
+  }
+  if (cur && !(await cur.requestClose())) return;
   const d = opts.draft ? { ...opts.draft.data, draftId: opts.draft.id } : opts.restore ? { ...opts.restore } : buildFrom(opts);
   d.to ||= []; d.cc ||= []; d.bcc ||= []; d.attachments ||= [];
   cur = new Composer(d);
@@ -85,7 +106,7 @@ class Composer {
       <div class="cp-head"><h3></h3><span class="saved"></span>
         <button class="icon-btn" data-c="min" data-tip="Verkleinern">${icon('dash')}</button>
         <button class="icon-btn" data-c="max" data-tip="Vergrößern">${icon('max')}</button>
-        <button class="icon-btn" data-c="close" data-tip="Schließen (als Entwurf speichern)">${icon('x')}</button></div>
+        <button class="icon-btn" data-c="close" data-tip="Schließen">${icon('x')}</button></div>
       <div class="cp-body">
         <div class="cp-row"><label>Von</label><select data-f="account">${S.accounts.map((a) => `<option value="${a.id}">${esc(a.display_name || a.name)} &lt;${esc(a.email)}&gt;</option>`).join('')}</select></div>
         <div class="cp-row"><label>An</label><div class="rcpt" data-r="to"></div><div class="toggles"><button class="btn sm ghost" data-c="cc">Cc</button><button class="btn sm ghost" data-c="bcc">Bcc</button></div></div>
@@ -128,7 +149,6 @@ class Composer {
     this.textarea = this.el.querySelector('textarea.editor');
     this.fill();
     this.bind();
-    this.autosave = debounce(() => this.saveNow(), 1500);
     setTimeout(() => {
       if (!this.d.to.length) this.el.querySelector('[data-r="to"] input').focus();
       else if (!this.d.subject) this.el.querySelector('[data-f="subject"]').focus();
@@ -156,6 +176,7 @@ class Composer {
   title() {
     const t = this.el.querySelector('[data-f="subject"]').value.trim();
     this.el.querySelector('.cp-head h3').textContent = t || ({ reply: 'Antworten', replyAll: 'Allen antworten', forward: 'Weiterleiten' }[this.d.mode] || 'Neue E-Mail');
+    if (IS_COMPOSE_WIN) document.title = this.el.querySelector('.cp-head h3').textContent;
   }
 
   focusEditor() {
@@ -245,6 +266,22 @@ class Composer {
     }
   }
 
+  // Dateien per Pfad anhängen (der Sendma-Server liest sie auf diesem Rechner ein)
+  uploadLocal(uris) {
+    for (const uri of uris) {
+      const name = decodeURIComponent(uri.split('/').pop() || 'Datei');
+      const a = { filename: name, size: 0, type: 'application/octet-stream', uploading: true, progress: 0 };
+      this.d.attachments.push(a);
+      this.renderAtts();
+      api('/upload-local', { body: { uri } }).then((r) => {
+        Object.assign(a, { uploadId: r.uploadId, filename: r.filename, size: r.size, type: r.type, uploading: false }); delete a.progress;
+      }).catch((err) => {
+        this.d.attachments.splice(this.d.attachments.indexOf(a), 1);
+        toast(`„${name}“ konnte nicht angehängt werden`, { type: 'err', sub: err.message });
+      }).finally(() => { this.renderAtts(); this.changed(); });
+    }
+  }
+
   // ----- Format -----
   setFormat(fmt, init = false) {
     if (!init && fmt === this.d.format) return;
@@ -281,11 +318,12 @@ class Composer {
     ed.classList.toggle('is-empty', !ed.innerText.trim() && !ed.querySelector('img'));
   }
 
-  changed() { this.dirty = true; this.title(); this.markEmpty(); this.autosave(); }
+  changed() { this.dirty = true; this.title(); this.markEmpty(); }
 
+  // Speichert als Entwurf – nur auf Wunsch (Schließen-Abfrage oder Strg+S). true = gespeichert oder nichts zu speichern
   async saveNow() {
-    if (!this.dirty || !this.el.isConnected && !this.closing) return;
-    if (this.isEmpty()) return;
+    if (!this.dirty || !this.el.isConnected && !this.closing) return true;
+    if (this.isEmpty()) return true;
     const d = this.collect();
     const data = { ...d, attachments: d.attachments.filter((a) => !a.uploading) };
     delete data.draftId;
@@ -294,7 +332,27 @@ class Composer {
       d.draftId = r.id; this.dirty = false;
       const sv = this.el.querySelector('.saved'); if (sv) sv.textContent = `Entwurf gespeichert ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`;
       fire('drafts');
-    } catch {}
+      return true;
+    } catch (e) { errToast(e); return false; }
+  }
+
+  // Schließen: wurde etwas geändert, fragen, was passieren soll. true = Fenster ist zu
+  async requestClose() {
+    if (!this.dirty || (this.isEmpty() && !this.d.draftId)) { this.close(true); return true; }
+    const isDraft = !!this.d.draftId;
+    const choice = await new Promise((resolve) => {
+      let done = false;
+      const m = modal(`<h2>${isDraft ? 'Änderungen am Entwurf speichern?' : 'E-Mail wurde nicht gesendet'}</h2>
+        <p class="sub">${isDraft ? 'Du hast den Entwurf geändert. Was soll mit den Änderungen passieren?' : 'Was soll mit der E-Mail passieren?'}</p>
+        <div class="actions"><button class="btn" data-close>Weiter bearbeiten</button><button class="btn danger" data-v="discard">${isDraft ? 'Änderungen verwerfen' : 'Verwerfen'}</button><button class="btn primary" data-v="save">${isDraft ? 'Änderungen speichern' : 'Als Entwurf speichern'}</button></div>`,
+      { onClose: () => { if (!done) resolve(null); } });
+      m.el.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => { done = true; resolve(b.dataset.v); m.close(); }));
+      setTimeout(() => m.el.querySelector('[data-v="save"]').focus(), 60);
+    });
+    if (!choice) return false;
+    if (choice === 'save') { if (!(await this.saveNow())) return false; this.close(); }
+    else { this.dirty = false; this.close(true); }
+    return true;
   }
 
   close(silent = false) {
@@ -302,7 +360,8 @@ class Composer {
     this.el.remove();
     document.querySelector('.compose-backdrop')?.remove();
     if (cur === this) cur = null;
-    if (!silent && this.d.draftId) toast('Als Entwurf gespeichert', { icon: 'draft', ms: 2500 });
+    if (!silent && this.d.draftId) tellMain({ toast: 'Als Entwurf gespeichert' });
+    if (IS_COMPOSE_WIN) post({ closeWindow: true });
   }
 
   async send(sendAt = null) {
@@ -320,22 +379,8 @@ class Composer {
     try {
       const r = await api('/send', { body: payload });
       this.dirty = false;
+      tellMain({ sent: { id: r.id, sendAt: r.sendAt }, sendAt, subject: d.subject });
       this.close(true);
-      const undo = async () => {
-        try {
-          const back = await api(`/outbox/${r.id}/cancel`, { body: {} });
-          openCompose({ restore: { ...back.data, draftId: undefined } });
-          toast('Senden abgebrochen – die E-Mail ist wieder offen', { icon: 'undo' });
-        } catch (e) { errToast(e); }
-      };
-      if (sendAt) toast(`Wird gesendet am ${fmtDate(sendAt, true)}`, { icon: 'clock', type: 'ok', sub: d.subject, ms: 8000, action: undo, actionLabel: 'Rückgängig' });
-      else {
-        const secs = Math.round((r.sendAt - Date.now()) / 1000);
-        if (secs > 0) {
-          const t = toast(`Wird gesendet … (${secs} s)`, { icon: 'send', sub: d.subject, ms: secs * 1000, action: undo, actionLabel: 'Rückgängig' });
-          let left = secs; const iv = setInterval(() => { left--; if (left <= 0 || !t.el.isConnected) clearInterval(iv); else t.set(`Wird gesendet … (${left} s)`); }, 1000);
-        } else toast('Wird gesendet …', { icon: 'send', ms: 2000 });
-      }
     } catch (e) { errToast(e); }
   }
 
@@ -393,7 +438,7 @@ class Composer {
       if (fmt) { this.setFormat(fmt.dataset.fmt); return; }
       if (x && x.tagName !== 'INPUT') { this.exec(x.dataset.x, x); return; }
       if (!c) return;
-      if (c === 'close') { this.saveNow(); this.close(); }
+      if (c === 'close') this.requestClose();
       else if (c === 'min') { el.classList.toggle('min'); el.classList.remove('max'); document.querySelector('.compose-backdrop')?.remove(); }
       else if (c === 'max') {
         el.classList.remove('min'); el.classList.toggle('max');
@@ -433,18 +478,66 @@ class Composer {
     });
     el.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); this.send(); }
-      else if (e.key === 'Escape' && !document.querySelector('.menu, .modal-back')) { e.preventDefault(); e.stopPropagation(); this.saveNow(); this.close(); }
+      else if (e.key === 'Escape' && !document.querySelector('.menu, .modal-back')) { e.preventDefault(); e.stopPropagation(); this.requestClose(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); this.dirty = true; this.saveNow(); }
       e.stopPropagation();
     });
     // Dateien hineinziehen
     let dz = null, depth = 0;
-    el.addEventListener('dragenter', (e) => { if (!e.dataTransfer.types.includes('Files')) return; e.preventDefault(); depth++; if (!dz) { dz = h(`<div class="drop-zone">${icon('paperclip')} Dateien hier ablegen</div>`); el.appendChild(dz); } });
-    el.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); });
+    const isFileDrag = (e) => e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes('text/uri-list');
+    el.addEventListener('dragenter', (e) => { if (!isFileDrag(e)) return; e.preventDefault(); depth++; if (!dz) { dz = h(`<div class="drop-zone">${icon('paperclip')} Dateien hier ablegen</div>`); el.appendChild(dz); } });
+    el.addEventListener('dragover', (e) => { if (isFileDrag(e)) e.preventDefault(); });
     el.addEventListener('dragleave', () => { depth--; if (depth <= 0) { dz?.remove(); dz = null; depth = 0; } });
-    el.addEventListener('drop', (e) => { if (!e.dataTransfer.files.length) return; e.preventDefault(); dz?.remove(); dz = null; depth = 0; this.upload([...e.dataTransfer.files]); });
+    el.addEventListener('drop', (e) => {
+      const dt = e.dataTransfer;
+      // Programmfenster: Dateien aus dem Dateimanager kommen nur als file://-Adressen
+      if (!isFileDrag(e)) return;
+      e.preventDefault(); dz?.remove(); dz = null; depth = 0;
+      // WebKitGTK liefert Dateien aus dem Dateimanager als HTML-Link (<a href="file://…">), die Pfadliste bleibt leer
+      const found = [];
+      if (!dt.files.length) {
+        found.push(...(dt.getData('text/uri-list') || '').split(/\r?\n/).map((s) => s.trim()));
+        const html = dt.getData('text/html');
+        if (html) {
+          const doc = new DOMParser().parseFromString(html, 'text/html');
+          found.push(...[...doc.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')));
+          found.push(...((doc.body?.textContent || '').match(/file:\/\/[^\s"'<>]+/g) || []));
+        }
+      }
+      const uris = [...new Set(found.filter((u) => u && u.startsWith('file://')))];
+      if (!dt.files.length && !uris.length) return;
+      if (dt.files.length) this.upload([...dt.files]); else this.uploadLocal(uris);
+    });
     this.saveNow = this.saveNow.bind(this);
   }
 }
 
 export const composeOpen = () => !!cur;
+
+function sentToast(r, sendAt, subject) {
+  const undo = async () => {
+    try {
+      const back = await api(`/outbox/${r.id}/cancel`, { body: {} });
+      openCompose({ restore: { ...back.data, draftId: undefined } });
+      toast('Senden abgebrochen – die E-Mail ist wieder offen', { icon: 'undo' });
+    } catch (e) { errToast(e); }
+  };
+  if (sendAt) toast(`Wird gesendet am ${fmtDate(sendAt, true)}`, { icon: 'clock', type: 'ok', sub: subject, ms: 8000, action: undo, actionLabel: 'Rückgängig' });
+  else {
+    const secs = Math.round((r.sendAt - Date.now()) / 1000);
+    if (secs > 0) {
+      const t = toast(`Wird gesendet … (${secs} s)`, { icon: 'send', sub: subject, ms: secs * 1000, action: undo, actionLabel: 'Rückgängig' });
+      let left = secs; const iv = setInterval(() => { left--; if (left <= 0 || !t.el.isConnected) clearInterval(iv); else t.set(`Wird gesendet … (${left} s)`); }, 1000);
+    } else toast('Wird gesendet …', { icon: 'send', ms: 2000 });
+  }
+}
+
+// Eigenes Schreibfenster: Daten aus dem Hauptfenster übernehmen, Schließen über das Fenster-X erst nach Abfrage
+export async function startComposeWindow() {
+  document.documentElement.classList.add('compose-win');
+  const key = new URLSearchParams(location.search).get('compose');
+  let opts = { mode: 'new' };
+  try { const raw = localStorage.getItem('sendma.compose.' + key); if (raw) opts = JSON.parse(raw); localStorage.removeItem('sendma.compose.' + key); } catch {}
+  window.sendmaRequestClose = () => { if (cur) cur.requestClose(); else post({ closeWindow: true }); };
+  await openCompose(opts);
+}
