@@ -1030,3 +1030,7 @@ body.dragging-mail, body.dragging-mail * { cursor: grabbing !important; user-sel
 .viewer header .sub { margin: 2px 0 0; }
 .viewer header .actions { display: flex; gap: 8px; margin: 0; }
 .viewer iframe { flex: 1; width: 100%; border: 0; background: #fff; }
+
+/* Eigenes Fenster für eine E-Mail (?mailwin) */
+.mail-win .shell { display: none; }
+.mail-win .mailwin-reader { position: fixed; inset: 10px; }

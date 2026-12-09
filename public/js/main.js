@@ -8,7 +8,7 @@ import * as settings from './views/settings.js';
 import * as boxes from './views/boxes.js';
 import * as calendar from './views/calendar.js';
 import { openCompose, IS_COMPOSE_WIN, startComposeWindow, fromCompose } from './compose.js';
-import { IS_VIEW_WIN, startViewWindow } from './reader.js';
+import { IS_VIEW_WIN, startViewWindow, IS_MAIL_WIN, startMailWindow } from './reader.js';
 import { initSearch, setSearchText, showSearchHelp } from './search.js';
 import { initControls } from './controls.js';
 
@@ -333,6 +333,13 @@ async function init() {
   if (IS_VIEW_WIN) {
     try { await refreshState(); } catch (e) { toast('Sendma-Server nicht erreichbar', { type: 'err' }); return; }
     startViewWindow();
+    return;
+  }
+  if (IS_MAIL_WIN) {
+    try { await refreshState(); } catch (e) { toast('Sendma-Server nicht erreichbar', { type: 'err' }); return; }
+    const es = new EventSource('/api/events');
+    es.addEventListener('settings', (e) => { Object.assign(S.settings, JSON.parse(e.data)); applyLook(); });
+    startMailWindow();
     return;
   }
   window.sendmaFromCompose = fromCompose;

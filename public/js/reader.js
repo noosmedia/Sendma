@@ -509,8 +509,9 @@ function bindReader(root) {
       const a = m.attachments.find((x) => x.part === att.dataset.part);
       if (attBtn) {
         e.stopPropagation();
+        if (attBtn.dataset.att === 'save') { saveAttachment(m, a); return; }
         api(`/messages/${m.id}/attachment/${encodeURIComponent(a.part)}/${attBtn.dataset.att}`, { body: {} })
-          .then((r) => attBtn.dataset.att === 'save' ? toast(`„${a.filename}“ gespeichert`, { type: 'ok', sub: r.path, ms: 6000 }) : toast(`„${a.filename}“ wird geöffnet`, { icon: 'external', ms: 2500 }))
+          .then(() => toast(`„${a.filename}“ wird geöffnet`, { icon: 'external', ms: 2500 }))
           .catch(errToast);
         return;
       }
@@ -530,9 +531,50 @@ function bindReader(root) {
 const viewBridge = () => window.webkit?.messageHandlers?.sendma;
 export const IS_VIEW_WIN = new URLSearchParams(location.search).has('view');
 
+// Speichern: im Sendma-Fenster fragt ein Speichern-Dialog nach Ort und Namen.
+// Im Browser ohne Fenster-Brücke wie bisher in den Downloads-Ordner.
+export function saveAttachment(m, a) {
+  if (viewBridge()) { viewBridge().postMessage(JSON.stringify({ saveAs: { m: m.id, p: a.part, n: a.filename || 'Anhang' } })); return; }
+  api(`/messages/${m.id}/attachment/${encodeURIComponent(a.part)}/save`, { body: {} })
+    .then((r) => toast(`„${a.filename}“ gespeichert`, { type: 'ok', sub: r.path, ms: 6000 })).catch(errToast);
+}
+// Rückmeldung des Fensters nach dem Speichern-Dialog
+window.sendmaSaved = (r) => {
+  if (r?.error) toast('Speichern fehlgeschlagen', { type: 'err', sub: r.error, ms: 6000 });
+  else if (r?.path) toast(`„${r.name}“ gespeichert`, { type: 'ok', sub: r.path, ms: 6000 });
+};
+
 function attButtons(m, a, root) {
-  root.querySelectorAll('[data-x]').forEach((b) => (b.onclick = () => api(`/messages/${m.id}/attachment/${encodeURIComponent(a.part)}/${b.dataset.x}`, { body: {} })
-    .then((r) => toast(b.dataset.x === 'save' ? `Gespeichert` : 'Wird geöffnet', { type: 'ok', sub: r.path })).catch(errToast)));
+  root.querySelectorAll('[data-x]').forEach((b) => (b.onclick = () => {
+    if (b.dataset.x === 'save') { saveAttachment(m, a); return; }
+    api(`/messages/${m.id}/attachment/${encodeURIComponent(a.part)}/open`, { body: {} })
+      .then((r) => toast('Wird geöffnet', { type: 'ok', sub: r.path })).catch(errToast);
+  }));
+}
+
+// Eigenes Fenster für eine E-Mail (Doppelklick in der Liste)
+export const IS_MAIL_WIN = new URLSearchParams(location.search).has('mailwin');
+export function openMailWindow(id) {
+  if (!viewBridge()) return false;
+  viewBridge().postMessage(JSON.stringify({ mailWindow: Number(id) }));
+  return true;
+}
+export function startMailWindow() {
+  const id = Number(new URLSearchParams(location.search).get('mailwin'));
+  document.body.classList.add('mail-win');
+  const root = h('<section class="pane readpane mailwin-reader"></section>');
+  document.body.appendChild(root);
+  showMessage(root, id, {
+    threads: !!S.settings.threads,
+    onAction: (action) => {
+      // Mail ist aus dem Ordner weg → Fenster schließen
+      if (['archive', 'delete', 'spam', 'notspam', 'move'].includes(action)) viewBridge()?.postMessage(JSON.stringify({ closeWindow: true }));
+    },
+  }).then(() => { const t = ctx?.target; if (t) document.title = t.subject || '(kein Betreff)'; });
+  document.addEventListener('keydown', (e) => {
+    if (e.target.closest?.('input, textarea, [contenteditable="true"]')) return;
+    readerKey(e);
+  });
 }
 
 export function startViewWindow() {

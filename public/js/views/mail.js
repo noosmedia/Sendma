@@ -1,7 +1,7 @@
 // Sendma – Mail-Ansicht (Liste + Lesebereich, 4 Ansichtsarten, Suche)
 import { $, $$, h, esc, icon, api, toast, errToast, menu, avatar, fmtDate, dayGroup, fmtNum, debounce } from '../ui.js';
 import { S, on, VIEWS, folderById, folderName, accountById, saveSettings, go } from '../store.js';
-import { showMessage, emptyReader, readerKey, snoozeMenu, moveMenu, readerCtx } from '../reader.js';
+import { showMessage, emptyReader, readerKey, snoozeMenu, moveMenu, readerCtx, openMailWindow } from '../reader.js';
 import { hitToHtml } from '../highlight.js';
 import { openCompose } from '../compose.js';
 import { openContactDialog } from './contacts.js';
@@ -366,7 +366,9 @@ function bind() {
   });
   list.addEventListener('dblclick', (e) => {
     const item = e.target.closest('.mi[data-id]');
-    if (item && (S.settings.layout === 'columns' || S.settings.layout === 'bottom')) { /* Doppelklick: ganzseitig lesen */ }
+    if (!item || e.target.closest('[data-q], [data-check]')) return;
+    // Doppelklick: E-Mail in einem eigenen Fenster öffnen
+    openMailWindow(Number(item.dataset.id));
   });
   list.addEventListener('scroll', () => { if (list.scrollTop + list.clientHeight > list.scrollHeight - 300) loadMore(); });
   list.addEventListener('contextmenu', (e) => {

@@ -203,6 +203,12 @@ def main():
                 if data.get("viewWindow"):
                     open_view_window(str(data["viewWindow"]), str(data.get("title") or "Anhang"))
                     return
+                if data.get("mailWindow"):
+                    open_mail_window(data["mailWindow"])
+                    return
+                if data.get("saveAs"):
+                    GLib.idle_add(save_attachment_as, win, view, data["saveAs"])
+                    return
                 z = float(data.get("zoom", 1))
                 if 0.5 <= z <= 2:
                     view.set_zoom_level(z)
@@ -430,38 +436,74 @@ def main():
         cw.show_all()
         cw.present()
 
-    # ---------------------------------------------- Eigenes Fenster für PDF-Anhänge
-    def open_view_window(query, title):
-        from urllib.parse import parse_qs, urlencode
-        q = parse_qs(query)
-        # nur bekannte Felder weiterreichen
-        params = {k: q[k][0] for k in ("m", "p", "n", "s", "t") if k in q}
-        if not params.get("m", "").isdigit():
+    # ---------------------------------------------- Speichern-Dialog für Anhänge
+    # Fragt nach Ort und Namen (statt still in den Downloads-Ordner), merkt sich den zuletzt gewählten Ordner.
+    def save_attachment_as(parent, view, info):
+        from urllib.parse import quote
+        try:
+            mid = int(info.get("m"))
+        except Exception:
             return
+        part = str(info.get("p") or "")
+        name = os.path.basename(str(info.get("n") or "Anhang").replace("\0", "")) or "Anhang"
+        dlg = Gtk.FileChooserDialog(title="Anhang speichern", transient_for=parent, action=Gtk.FileChooserAction.SAVE)
+        dlg.add_buttons("Abbrechen", Gtk.ResponseType.CANCEL, "Speichern", Gtk.ResponseType.ACCEPT)
+        dlg.set_default_response(Gtk.ResponseType.ACCEPT)
+        dlg.set_do_overwrite_confirmation(True)
+        folder = load_state().get("saveDir") or GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD) or os.path.expanduser("~")
+        if os.path.isdir(folder):
+            dlg.set_current_folder(folder)
+        dlg.set_current_name(name)
+        resp = dlg.run()
+        path = dlg.get_filename() if resp == Gtk.ResponseType.ACCEPT else None
+        dlg.destroy()
+        if not path:
+            return
+        result = {"name": os.path.basename(path), "path": path}
+        try:
+            req = urllib.request.Request(f"{URL}api/messages/{mid}/attachment/{quote(part, safe='')}?download=1",
+                                         headers={"Cookie": f"sendma_t={token()}"})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                data = r.read()
+            with open(path, "wb") as f:
+                f.write(data)
+            save_state({"saveDir": os.path.dirname(path)})
+        except Exception as e:
+            result = {"error": str(e)}
+        try:
+            view.run_javascript("window.sendmaSaved && window.sendmaSaved(%s)" % json.dumps(result), None, None, None)
+        except Exception:
+            pass
+
+    # ---------------------------------------------- Zusatzfenster (PDF-Anhang, einzelne E-Mail)
+    # Eigene, frei verschiebbare Desktop-Fenster wie das Schreibfenster.
+    def open_child_window(kind, path_query, title, geo_key, size, fixed_zoom=None):
         main_win = state["win"]
         try:
             z = float(state["settings"].get("zoom", 1) or 1)
         except Exception:
             z = 1.0
-        geo = load_state().get("viewer", {})
-        vw = Gtk.ApplicationWindow(application=app, title=title)
+        geo = load_state().get(geo_key, {})
+        cw = Gtk.ApplicationWindow(application=app, title=title)
         try:
-            vw.set_icon_from_file(ICON)
+            cw.set_icon_from_file(ICON)
         except Exception:
             pass
-        vw.set_size_request(round(480 * z), round(400 * z))
-        w, h = geo.get("width", round(1000 * z)), geo.get("height", round(900 * z))
-        vw.set_default_size(w, h)
+        cw.set_size_request(round(480 * z), round(400 * z))
+        w, h = geo.get("width", round(size[0] * z)), geo.get("height", round(size[1] * z))
+        cw.set_default_size(w, h)
         if "x" in geo and "y" in geo and on_screen(geo["x"], geo["y"], w, h):
-            vw.move(geo["x"], geo["y"])
+            cw.move(geo["x"], geo["y"])
         elif main_win is not None and main_win.get_visible():
             mx, my = main_win.get_position()
             mw, mh = main_win.get_size()
-            vw.move(mx + max(0, (mw - w) // 2), my + max(0, (mh - h) // 2))
+            cw.move(mx + max(0, (mw - w) // 2), my + max(0, (mh - h) // 2))
         else:
-            vw.set_position(Gtk.WindowPosition.CENTER)
+            cw.set_position(Gtk.WindowPosition.CENTER)
 
-        view = WebKit2.WebView()
+        ucm = WebKit2.UserContentManager()
+        ucm.register_script_message_handler("sendma")
+        view = WebKit2.WebView.new_with_user_content_manager(ucm)
         ws = WebKit2.Settings()
         ws.set_enable_developer_extras("--dev" in sys.argv)
         ws.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.ALWAYS)
@@ -469,15 +511,42 @@ def main():
         ws.set_javascript_can_access_clipboard(True)
         ws.set_enable_back_forward_navigation_gestures(False)
         view.set_settings(ws)
-        # Zoom 1: der PDF-Betrachter von WebKit füllt bei anderem Zoom den Rahmen nicht (gemessen 09.12.2026);
-        # die Kopfzeile wird in der Seite selbst auf die Ansichtsgröße gebracht.
-        view.set_zoom_level(1.0)
+        view.set_zoom_level(fixed_zoom if fixed_zoom else z)
         view.set_background_color(Gdk.RGBA(0.027, 0.024, 0.102, 1))
-        vgeo = {"width": w, "height": h, "x": geo.get("x"), "y": geo.get("y")}
+        cgeo = {"width": w, "height": h, "x": geo.get("x"), "y": geo.get("y")}
+
+        def close_child():
+            save_state({geo_key: {k: v for k, v in cgeo.items() if v is not None}})
+            cw.destroy()
+
+        def on_msg(_m, js_result):
+            try:
+                data = json.loads(js_result.get_js_value().to_string())
+            except Exception:
+                return
+            if data.get("closeWindow"):
+                GLib.idle_add(close_child)
+            elif data.get("saveAs"):
+                GLib.idle_add(save_attachment_as, cw, view, data["saveAs"])
+            elif data.get("composeWindow"):
+                open_compose_window(str(data["composeWindow"]))
+            elif data.get("viewWindow"):
+                open_view_window(str(data["viewWindow"]), str(data.get("title") or "Anhang"))
+            elif data.get("mailWindow"):
+                open_mail_window(data["mailWindow"])
+            elif "zoom" in data and not fixed_zoom:
+                try:
+                    zz = float(data["zoom"])
+                    if 0.5 <= zz <= 2:
+                        view.set_zoom_level(zz)
+                except Exception:
+                    pass
+
+        ucm.connect("script-message-received::sendma", on_msg)
 
         def open_external(uri):
             try:
-                Gtk.show_uri_on_window(vw, uri, Gtk.get_current_event_time())
+                Gtk.show_uri_on_window(cw, uri, Gtk.get_current_event_time())
             except Exception:
                 subprocess.Popen(["xdg-open", uri])
 
@@ -502,25 +571,45 @@ def main():
                 open_external(uri)
             return None
 
-        def on_vconf(widget, _e):
+        def on_conf(widget, _e):
+            if widget.is_maximized():
+                return False
             ww, hh = widget.get_size()
             xx, yy = widget.get_position()
-            vgeo.update(width=ww, height=hh, x=xx, y=yy)
+            cgeo.update(width=ww, height=hh, x=xx, y=yy)
             return False
 
-        def on_vdelete(_w, _e):
-            save_state({"viewer": {k: v for k, v in vgeo.items() if v is not None}})
+        def on_delete(_w, _e):
+            save_state({geo_key: {k: v for k, v in cgeo.items() if v is not None}})
             return False
 
         view.connect("decide-policy", on_policy)
         view.connect("create", on_create)
-        view.connect("notify::title", lambda v, _p: vw.set_title(v.get_title() or title))
-        vw.connect("configure-event", on_vconf)
-        vw.connect("delete-event", on_vdelete)
-        view.load_uri(URL + "?view=1&" + urlencode(params))
-        vw.add(view)
-        vw.show_all()
-        vw.present()
+        view.connect("context-menu", lambda *a: "--dev" not in sys.argv)
+        view.connect("notify::title", lambda v, _p: cw.set_title(v.get_title() or title))
+        cw.connect("configure-event", on_conf)
+        cw.connect("delete-event", on_delete)
+        view.load_uri(URL + "?" + path_query)
+        cw.add(view)
+        cw.show_all()
+        cw.present()
+
+    def open_view_window(query, title):
+        from urllib.parse import parse_qs, urlencode
+        q = parse_qs(query)
+        params = {k: q[k][0] for k in ("m", "p", "n", "s", "t") if k in q}  # nur bekannte Felder
+        if not params.get("m", "").isdigit():
+            return
+        # Zoom 1: der PDF-Betrachter von WebKit füllt bei anderem Zoom den Rahmen nicht (gemessen 09.12.2026);
+        # die Kopfzeile wird in der Seite selbst auf die Ansichtsgröße gebracht.
+        open_child_window("view", "view=1&" + urlencode(params), title, "viewer", (1000, 900), fixed_zoom=1.0)
+
+    def open_mail_window(mid):
+        try:
+            mid = int(mid)
+        except Exception:
+            return
+        open_child_window("mail", f"mailwin={mid}", "E-Mail", "mailwin", (1000, 900))
 
     def show_window(*_):
         if state["win"] is None:
