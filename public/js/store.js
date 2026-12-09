@@ -67,6 +67,7 @@ export const VIEWS = {
   attachments: { title: 'Mit Anhang', icon: 'paperclip', c: 'att' },
   sent: { title: 'Gesendet', icon: 'send', c: 'sent' },
   // stehen in der Seitenleiste nach „Postausgang“
+  archive: { title: 'Archiv', icon: 'archive', c: 'archive', late: true },
   spam: { title: 'Spam', icon: 'spam', c: 'spam', count: 'spam', muted: true, late: true },
   trash: { title: 'Papierkorb', icon: 'trash', c: 'trash', count: 'trash', muted: true, late: true },
 };

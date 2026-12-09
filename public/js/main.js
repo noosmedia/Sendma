@@ -74,17 +74,24 @@ function navLink(key, title, ic, c, count, muted) {
   return `<a href="#/${key === 'overview' ? '' : ['drafts', 'outbox', 'calendar'].includes(key) ? key : 'mail/' + key}" data-nav="${key}" data-tip-side="${esc(title)}" style="--c1:var(--c-${c}-1);--c2:var(--c-${c}-2)">${icon(ic)}<span>${esc(title)}</span>${n}${count && !muted ? '<span class="badge-dot on"></span>' : ''}</a>`;
 }
 
+// Bereiche der Seitenleiste (auf- und zuklappbar, Zustand wird gemerkt)
+const closedSecs = new Set(JSON.parse(localStorage.getItem('sendma.closedSec') || '[]'));
+function navSec(key, title, inner) {
+  return `<div class="nav-sec ${closedSecs.has(key) ? 'closed' : ''}" data-sec="${key}">
+    <div class="nav-sec-head" data-sec-head="${key}"><span>${esc(title)}</span>${icon('chevDown', 'acc-chev icon-sm')}</div>
+    <div class="nav-sec-body">${inner}</div></div>`;
+}
+
 export function renderSidebar() {
   const c = S.counts || {};
-  const main = [navLink('overview', 'Übersicht', 'home', 'home', 0)];
-  for (const [k, v] of Object.entries(VIEWS)) if (!v.late) main.push(navLink(k, v.title, v.icon, v.c, v.count ? c[v.count] : 0, v.muted));
-  main.push(navLink('drafts', 'Entwürfe', 'draft', 'drafts', c.drafts, true));
-  main.push(navLink('outbox', 'Postausgang', 'outbox', 'outbox', c.outbox, false));
-  for (const [k, v] of Object.entries(VIEWS)) if (v.late) main.push(navLink(k, v.title, v.icon, v.c, v.count ? c[v.count] : 0, v.muted));
-  const mainHtml = main.join('');
+  const link = (k) => { const v = VIEWS[k]; return navLink(k, v.title, v.icon, v.c, v.count ? c[v.count] : 0, v.muted); };
+  const mails = Object.keys(VIEWS).filter((k) => !VIEWS[k].late && k !== 'sent').map(link).join('');
+  const folders = [link('sent'), navLink('drafts', 'Entwürfe', 'draft', 'drafts', c.drafts, true), navLink('outbox', 'Postausgang', 'outbox', 'outbox', c.outbox, false),
+    ...Object.keys(VIEWS).filter((k) => VIEWS[k].late).map(link)].join('');
+  const mainHtml = navLink('overview', 'Übersicht', 'home', 'home', 0) + navSec('mails', 'E-Mails', mails) + navSec('folders', 'Ordner', folders);
   if ($('#nav-main').dataset.html !== mainHtml) { $('#nav-main').innerHTML = mainHtml; $('#nav-main').dataset.html = mainHtml; }
 
-  const accHtml = S.accounts.map((a) => {
+  let accHtml = S.accounts.map((a) => {
     const folders = foldersOf(a.id);
     const byPath = new Map(folders.map((f) => [f.path, f]));
     const depth = (f) => { let d = 0; let p = f.parent_path; while (p && byPath.has(p) && d < 6) { d++; p = byPath.get(p).parent_path; } return d; };
@@ -100,6 +107,7 @@ export function renderSidebar() {
       <div class="acc-head" data-acc-head="${a.id}" data-tip-side="${esc(a.name || a.email)}"><span class="acc-dot"></span><span class="acc-meta">${esc(a.name || a.email)}</span><span class="acc-status ${a.status}" id="accst-${a.id}"></span>${icon('chevDown', 'acc-chev icon-sm')}</div>
       <div class="acc-folders">${items || '<div class="folder-item muted"><span>Wird abgerufen …</span></div>'}</div></div>`;
   }).join('');
+  if (accHtml) accHtml = navSec('accounts', 'Konten', accHtml);
   if ($('#nav-accounts').dataset.html !== accHtml) { $('#nav-accounts').innerHTML = accHtml; $('#nav-accounts').dataset.html = accHtml; }
   highlightNav(parseRoute());
 }
@@ -107,6 +115,14 @@ export function renderSidebar() {
 function initSidebar() {
   const side = $('.sidebar');
   side.addEventListener('click', (e) => {
+    const sh = e.target.closest('[data-sec-head]');
+    if (sh) {
+      const key = sh.dataset.secHead;
+      const sec = sh.parentElement; sec.classList.toggle('closed');
+      if (sec.classList.contains('closed')) closedSecs.add(key); else closedSecs.delete(key);
+      try { localStorage.setItem('sendma.closedSec', JSON.stringify([...closedSecs])); } catch {}
+      return;
+    }
     const head = e.target.closest('[data-acc-head]');
     if (head && document.documentElement.classList.contains('side-collapsed')) {
       // zugeklappt: Klick auf den Kontopunkt öffnet den Posteingang dieses Kontos

@@ -35,6 +35,7 @@
   --c-outbox-1: #fb7185; --c-outbox-2: #fbbf24;
   --c-spam-1: #f87171; --c-spam-2: #fb923c;
   --c-trash-1: #94a3b8; --c-trash-2: #64748b;
+  --c-archive-1: #a78bfa; --c-archive-2: #818cf8;
   --c-contacts-1: #2dd4bf; --c-contacts-2: #60a5fa;
   --c-cal-1: #f97316; --c-cal-2: #f472b6;
   --blob-1: #6d28d9; --blob-2: #0891b2; --blob-3: #db2777; --blob-4: #1d4ed8;
@@ -896,7 +897,7 @@ body.dragging-mail, body.dragging-mail * { cursor: grabbing !important; user-sel
   --on-color: #1e1f22;
   --c-home-1: #6b9cf2; --c-home-2: #6b9cf2; --c-inbox-1: #6b9cf2; --c-inbox-2: #6b9cf2; --c-unread-1: #6b9cf2; --c-unread-2: #6b9cf2;
   --c-flag-1: #6b9cf2; --c-flag-2: #6b9cf2; --c-snooze-1: #6b9cf2; --c-snooze-2: #6b9cf2; --c-att-1: #6b9cf2; --c-att-2: #6b9cf2;
-  --c-sent-1: #6b9cf2; --c-sent-2: #6b9cf2; --c-drafts-1: #6b9cf2; --c-drafts-2: #6b9cf2; --c-outbox-1: #6b9cf2; --c-outbox-2: #6b9cf2; --c-spam-1: #6b9cf2; --c-spam-2: #6b9cf2; --c-trash-1: #6b9cf2; --c-trash-2: #6b9cf2;
+  --c-sent-1: #6b9cf2; --c-sent-2: #6b9cf2; --c-drafts-1: #6b9cf2; --c-drafts-2: #6b9cf2; --c-outbox-1: #6b9cf2; --c-outbox-2: #6b9cf2; --c-spam-1: #6b9cf2; --c-spam-2: #6b9cf2; --c-trash-1: #6b9cf2; --c-trash-2: #6b9cf2; --c-archive-1: #6b9cf2; --c-archive-2: #6b9cf2;
   --c-contacts-1: #6b9cf2; --c-contacts-2: #6b9cf2; --c-cal-1: #6b9cf2; --c-cal-2: #6b9cf2;
   --avatar-bg: #464950; --avatar-fg: #e3e5e8; --chart-2: #a6a9af;
   --d1: #6b9cf2; --d2: #4a6fae; --d3: #9bbcf6; --d4: #7d8189; --d5: #5b5f67; --d6: #b4b7bd;
@@ -914,7 +915,7 @@ body.dragging-mail, body.dragging-mail * { cursor: grabbing !important; user-sel
   --on-color: #ffffff;
   --c-home-1: #5576b0; --c-home-2: #5576b0; --c-inbox-1: #5576b0; --c-inbox-2: #5576b0; --c-unread-1: #5576b0; --c-unread-2: #5576b0;
   --c-flag-1: #5576b0; --c-flag-2: #5576b0; --c-snooze-1: #5576b0; --c-snooze-2: #5576b0; --c-att-1: #5576b0; --c-att-2: #5576b0;
-  --c-sent-1: #5576b0; --c-sent-2: #5576b0; --c-drafts-1: #5576b0; --c-drafts-2: #5576b0; --c-outbox-1: #5576b0; --c-outbox-2: #5576b0; --c-spam-1: #5576b0; --c-spam-2: #5576b0; --c-trash-1: #5576b0; --c-trash-2: #5576b0;
+  --c-sent-1: #5576b0; --c-sent-2: #5576b0; --c-drafts-1: #5576b0; --c-drafts-2: #5576b0; --c-outbox-1: #5576b0; --c-outbox-2: #5576b0; --c-spam-1: #5576b0; --c-spam-2: #5576b0; --c-trash-1: #5576b0; --c-trash-2: #5576b0; --c-archive-1: #5576b0; --c-archive-2: #5576b0;
   --c-contacts-1: #5576b0; --c-contacts-2: #5576b0; --c-cal-1: #5576b0; --c-cal-2: #5576b0;
   --avatar-bg: #d9dce1; --avatar-fg: #40454d; --chart-2: #7d8189;
   --d1: #5576b0; --d2: #93acd6; --d3: #3c5788; --d4: #8a8f97; --d5: #b3b7be; --d6: #5d626a;
@@ -1034,3 +1035,16 @@ body.dragging-mail, body.dragging-mail * { cursor: grabbing !important; user-sel
 /* Eigenes Fenster für eine E-Mail (?mailwin) */
 .mail-win .shell { display: none; }
 .mail-win .mailwin-reader { position: fixed; inset: 10px; }
+
+/* Bereiche der Seitenleiste (auf- und zuklappbar) */
+.nav-sec { display: flex; flex-direction: column; }
+.nav-sec + .nav-sec { margin-top: 6px; }
+.nav-sec-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 4px; cursor: pointer; color: var(--text-3); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; border-radius: 8px; user-select: none; }
+.nav-sec-head span { flex: 1; }
+.nav-sec-head:hover { color: var(--text-2); }
+.nav-sec-body { display: flex; flex-direction: column; gap: 3px; }
+.nav-sec.closed .nav-sec-body { display: none; }
+.nav-sec.closed .nav-sec-head .acc-chev { transform: rotate(-90deg); }
+.nav-accounts .nav-sec-body { gap: 10px; }
+.side-collapsed .nav-sec-head { display: none; }
+.side-collapsed .nav-sec.closed .nav-sec-body { display: flex; }

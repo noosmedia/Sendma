@@ -153,6 +153,7 @@ function listMessages(q) {
     case 'sent': where.push("f.special = 'sent'"); break;
     case 'spam': where.push("f.special = 'junk'"); break;
     case 'trash': where.push("f.special = 'trash'"); break;
+    case 'archive': where.push("f.special = 'archive'"); break;
     default: where.push("f.special = 'inbox'");
   }
   if (q.get('unread') === '1') where.push('m.seen = 0');
