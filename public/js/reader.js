@@ -525,7 +525,40 @@ function bindReader(root) {
   };
 }
 
+// PDF in einem eigenen Desktop-Fenster (frei verschiebbar), wie das Schreibfenster.
+// Im Browser ohne Fenster-Brücke bleibt es bei der Ansicht innerhalb der Seite.
+const viewBridge = () => window.webkit?.messageHandlers?.sendma;
+export const IS_VIEW_WIN = new URLSearchParams(location.search).has('view');
+
+function attButtons(m, a, root) {
+  root.querySelectorAll('[data-x]').forEach((b) => (b.onclick = () => api(`/messages/${m.id}/attachment/${encodeURIComponent(a.part)}/${b.dataset.x}`, { body: {} })
+    .then((r) => toast(b.dataset.x === 'save' ? `Gespeichert` : 'Wird geöffnet', { type: 'ok', sub: r.path })).catch(errToast)));
+}
+
+export function startViewWindow() {
+  const q = new URLSearchParams(location.search);
+  const m = { id: Number(q.get('m')) };
+  const a = { part: q.get('p') || '', filename: q.get('n') || 'Anhang', size: Number(q.get('s')) || 0, type: q.get('t') || 'application/pdf' };
+  document.body.classList.add('view-win');
+  document.title = a.filename;
+  const url = `/api/messages/${m.id}/attachment/${encodeURIComponent(a.part)}?view=1`;
+  const el = h(`<div class="viewer"><header><div class="vt"><h2>${esc(a.filename)}</h2><p class="sub">${fmtSize(a.size)} · ${esc(a.type)}</p></div>
+    <div class="actions"><button class="btn" data-x="open">${icon('external')}Öffnen</button><button class="btn" data-x="save">${icon('download')}Speichern</button></div></header>
+    <iframe src="${url}"></iframe></div>`);
+  // Fenster läuft mit Zoom 1 (PDF-Betrachter), Kopfzeile in der eingestellten Ansichtsgröße
+  // (ohne Fenster-Brücke setzt applyLook den Zoom per CSS auf die ganze Seite – den PDF-Betrachter bricht das)
+  document.documentElement.style.zoom = '';
+  el.querySelector('header').style.zoom = String(Number(S.settings?.zoom) || 1);
+  document.body.appendChild(el);
+  attButtons(m, a, el);
+}
+
 function previewAttachment(m, a) {
+  if (/pdf/i.test(a.type) && viewBridge()) {
+    const q = new URLSearchParams({ m: m.id, p: a.part, n: a.filename || '', s: a.size || 0, t: a.type || '' });
+    viewBridge().postMessage(JSON.stringify({ viewWindow: q.toString(), title: a.filename || 'Anhang' }));
+    return;
+  }
   const url = `/api/messages/${m.id}/attachment/${encodeURIComponent(a.part)}`;
   let body;
   if (/^image\/(png|jpe?g|gif|webp|bmp)/i.test(a.type)) body = `<img src="${url}" style="max-width:100%;max-height:70vh;margin:0 auto;border-radius:12px">`;
@@ -534,8 +567,7 @@ function previewAttachment(m, a) {
   else body = `<div class="empty"><div class="big">${icon('file')}</div><h3>${esc(a.filename)}</h3><p>${fmtSize(a.size)} · ${esc(a.type)}</p><p>Für diese Dateiart gibt es keine Vorschau.</p></div>`;
   const md = modal(`<h2 style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.filename)}</h2><p class="sub">${fmtSize(a.size)} · ${esc(a.type)}</p>${body}
     <div class="actions"><button class="btn" data-x="open">${icon('external')}Öffnen</button><button class="btn" data-x="save">${icon('download')}Speichern</button><button class="btn primary" data-close>Schließen</button></div>`, { wide: true });
-  md.el.querySelectorAll('[data-x]').forEach((b) => (b.onclick = () => api(`/messages/${m.id}/attachment/${encodeURIComponent(a.part)}/${b.dataset.x}`, { body: {} })
-    .then((r) => toast(b.dataset.x === 'save' ? `Gespeichert` : 'Wird geöffnet', { type: 'ok', sub: r.path })).catch(errToast)));
+  attButtons(m, a, md.el);
 }
 
 export function readerKey(e) {

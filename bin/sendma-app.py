@@ -200,6 +200,9 @@ def main():
                 if data.get("composeWindow"):
                     open_compose_window(str(data["composeWindow"]))
                     return
+                if data.get("viewWindow"):
+                    open_view_window(str(data["viewWindow"]), str(data.get("title") or "Anhang"))
+                    return
                 z = float(data.get("zoom", 1))
                 if 0.5 <= z <= 2:
                     view.set_zoom_level(z)
@@ -426,6 +429,98 @@ def main():
         cw.add(view)
         cw.show_all()
         cw.present()
+
+    # ---------------------------------------------- Eigenes Fenster für PDF-Anhänge
+    def open_view_window(query, title):
+        from urllib.parse import parse_qs, urlencode
+        q = parse_qs(query)
+        # nur bekannte Felder weiterreichen
+        params = {k: q[k][0] for k in ("m", "p", "n", "s", "t") if k in q}
+        if not params.get("m", "").isdigit():
+            return
+        main_win = state["win"]
+        try:
+            z = float(state["settings"].get("zoom", 1) or 1)
+        except Exception:
+            z = 1.0
+        geo = load_state().get("viewer", {})
+        vw = Gtk.ApplicationWindow(application=app, title=title)
+        try:
+            vw.set_icon_from_file(ICON)
+        except Exception:
+            pass
+        vw.set_size_request(round(480 * z), round(400 * z))
+        w, h = geo.get("width", round(1000 * z)), geo.get("height", round(900 * z))
+        vw.set_default_size(w, h)
+        if "x" in geo and "y" in geo and on_screen(geo["x"], geo["y"], w, h):
+            vw.move(geo["x"], geo["y"])
+        elif main_win is not None and main_win.get_visible():
+            mx, my = main_win.get_position()
+            mw, mh = main_win.get_size()
+            vw.move(mx + max(0, (mw - w) // 2), my + max(0, (mh - h) // 2))
+        else:
+            vw.set_position(Gtk.WindowPosition.CENTER)
+
+        view = WebKit2.WebView()
+        ws = WebKit2.Settings()
+        ws.set_enable_developer_extras("--dev" in sys.argv)
+        ws.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.ALWAYS)
+        ws.set_enable_smooth_scrolling(True)
+        ws.set_javascript_can_access_clipboard(True)
+        ws.set_enable_back_forward_navigation_gestures(False)
+        view.set_settings(ws)
+        # Zoom 1: der PDF-Betrachter von WebKit füllt bei anderem Zoom den Rahmen nicht (gemessen 09.12.2026);
+        # die Kopfzeile wird in der Seite selbst auf die Ansichtsgröße gebracht.
+        view.set_zoom_level(1.0)
+        view.set_background_color(Gdk.RGBA(0.027, 0.024, 0.102, 1))
+        vgeo = {"width": w, "height": h, "x": geo.get("x"), "y": geo.get("y")}
+
+        def open_external(uri):
+            try:
+                Gtk.show_uri_on_window(vw, uri, Gtk.get_current_event_time())
+            except Exception:
+                subprocess.Popen(["xdg-open", uri])
+
+        def on_policy(v, decision, dtype):
+            if dtype == WebKit2.PolicyDecisionType.NEW_WINDOW_ACTION:
+                open_external(decision.get_navigation_action().get_request().get_uri())
+                decision.ignore()
+                return True
+            if dtype == WebKit2.PolicyDecisionType.NAVIGATION_ACTION:
+                uri = decision.get_navigation_action().get_request().get_uri()
+                if uri.startswith(("about:", "data:", "blob:")):
+                    return False
+                if not uri.startswith(f"http://127.0.0.1:{PORT}"):
+                    open_external(uri)
+                    decision.ignore()
+                    return True
+            return False
+
+        def on_create(v, action):
+            uri = action.get_request().get_uri()
+            if uri and not uri.startswith("about:"):
+                open_external(uri)
+            return None
+
+        def on_vconf(widget, _e):
+            ww, hh = widget.get_size()
+            xx, yy = widget.get_position()
+            vgeo.update(width=ww, height=hh, x=xx, y=yy)
+            return False
+
+        def on_vdelete(_w, _e):
+            save_state({"viewer": {k: v for k, v in vgeo.items() if v is not None}})
+            return False
+
+        view.connect("decide-policy", on_policy)
+        view.connect("create", on_create)
+        view.connect("notify::title", lambda v, _p: vw.set_title(v.get_title() or title))
+        vw.connect("configure-event", on_vconf)
+        vw.connect("delete-event", on_vdelete)
+        view.load_uri(URL + "?view=1&" + urlencode(params))
+        vw.add(view)
+        vw.show_all()
+        vw.present()
 
     def show_window(*_):
         if state["win"] is None:
