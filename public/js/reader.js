@@ -529,7 +529,7 @@ function previewAttachment(m, a) {
   const url = `/api/messages/${m.id}/attachment/${encodeURIComponent(a.part)}`;
   let body;
   if (/^image\/(png|jpe?g|gif|webp|bmp)/i.test(a.type)) body = `<img src="${url}" style="max-width:100%;max-height:70vh;margin:0 auto;border-radius:12px">`;
-  else if (/pdf/i.test(a.type)) body = `<iframe src="${url}" style="width:100%;height:70vh;border:0;border-radius:12px;background:#fff"></iframe>`;
+  else if (/pdf/i.test(a.type)) body = `<iframe src="${url}?view=1" style="width:100%;height:70vh;border:0;border-radius:12px;background:#fff"></iframe>`;
   else if (/^text\/plain/i.test(a.type)) body = `<iframe src="${url}" sandbox style="width:100%;height:60vh;border:0;border-radius:12px;background:#fff"></iframe>`;
   else body = `<div class="empty"><div class="big">${icon('file')}</div><h3>${esc(a.filename)}</h3><p>${fmtSize(a.size)} · ${esc(a.type)}</p><p>Für diese Dateiart gibt es keine Vorschau.</p></div>`;
   const md = modal(`<h2 style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.filename)}</h2><p class="sub">${fmtSize(a.size)} · ${esc(a.type)}</p>${body}

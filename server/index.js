@@ -300,9 +300,24 @@ function writeAutostart(on) {
   } catch (e) { console.error('Autostart', e.message); }
 }
 
+// Der Dienst startet oft vor der Anmeldung und hat dann kein DISPLAY/DBUS.
+// Deshalb die aktuelle Umgebung des Benutzer-Dienstverwalters holen und das
+// Programm in einem eigenen Bereich (scope) starten, damit es den Server überlebt.
+function sessionEnv() {
+  const env = { ...process.env };
+  try {
+    const out = execFileSync('systemctl', ['--user', 'show-environment'], { encoding: 'utf8', timeout: 3000 });
+    for (const line of out.split('\n')) {
+      const m = line.match(/^(DISPLAY|WAYLAND_DISPLAY|XAUTHORITY|DBUS_SESSION_BUS_ADDRESS|XDG_CURRENT_DESKTOP|XDG_SESSION_TYPE)=(.*)$/);
+      if (m) env[m[1]] = m[2];
+    }
+  } catch {}
+  return env;
+}
 function openExternal(target) {
-  const p = spawn('xdg-open', [target], { stdio: 'ignore', detached: true });
-  p.on('error', () => {}); p.unref();
+  const p = spawn('systemd-run', ['--user', '--scope', '--collect', '--quiet', 'xdg-open', target], { stdio: 'ignore', detached: true, env: sessionEnv() });
+  p.on('error', () => { const q = spawn('xdg-open', [target], { stdio: 'ignore', detached: true, env: sessionEnv() }); q.on('error', () => {}); q.unref(); });
+  p.unref();
 }
 
 // ---------- API ----------
@@ -397,7 +412,8 @@ async function api(req, res, url) {
       return send(res, 200, buf, safeType, {
         'Content-Disposition': `${dl ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(att.filename)}`,
         'Cache-Control': 'private, max-age=86400',
-        'Content-Security-Policy': "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox",
+        // Der eingebaute PDF-Betrachter von WebKit braucht Skripte – bei PDF kein „sandbox“.
+        'Content-Security-Policy': /^application\/pdf/i.test(safeType) ? "default-src 'none'; img-src data:; style-src 'unsafe-inline'" : "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox",
       });
     } catch (e) { return fail(res, e.message, 500); }
   }
