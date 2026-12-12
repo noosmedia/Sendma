@@ -12,6 +12,7 @@ import { detect } from './autoconfig.js';
 import { account, accountStatus, stopAccount, syncAll, forMessages, setEmitter, testImap, sanitizeHtml, SPECIAL_NAMES } from './mail.js';
 import { testSmtp, queue, processOutbox, setSendEmitter } from './send.js';
 import * as cal from './calendar.js';
+import { activity, activityMessages, midnight, RECEIVED } from './activity.js';
 
 const PUBLIC = path.join(APP_DIR, 'public');
 const VERSION = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'package.json'), 'utf8')).version;
@@ -232,41 +233,30 @@ async function getMessage(id, full = true) {
 }
 
 function overview() {
-  const now = new Date(); const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const notBin = "COALESCE(f.special,'') NOT IN ('trash','junk','sent','drafts')";
+  const now = new Date();
+  const { days, heat } = activity(db, now);
   const one = (sql, ...p) => db.prepare(sql).get(...p);
   const stats = {
-    unread: one(`SELECT COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.seen=0 AND ${notBin}`).n,
-    today: one(`SELECT COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.date>=? AND ${notBin}`, today).n,
-    week: one(`SELECT COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.date>=? AND ${notBin}`, today - 6 * 86400000).n,
+    unread: one(`SELECT COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.seen=0 AND ${RECEIVED}`).n,
+    today: days.at(-1).recv,
+    week: days.slice(-7).reduce((sum, d) => sum + d.recv, 0),
     flagged: one("SELECT COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.flagged=1 AND COALESCE(f.special,'') NOT IN ('trash','junk')").n,
-    sent30: one("SELECT COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE f.special='sent' AND m.date>=?", today - 29 * 86400000).n,
+    sent30: days.reduce((sum, d) => sum + d.sent, 0),
     total: one('SELECT COUNT(*) n FROM messages').n,
-    attachments: one(`SELECT COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.has_attach=1 AND ${notBin}`).n,
+    attachments: one(`SELECT COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.has_attach=1 AND ${RECEIVED}`).n,
     contacts: one('SELECT COUNT(*) n FROM contacts').n,
     outbox: one('SELECT COUNT(*) n FROM outbox').n,
     snoozed: one('SELECT COUNT(*) n FROM messages WHERE snooze_until > ?', Date.now()).n,
     pending: one('SELECT COUNT(*) n FROM messages WHERE has_body = 0').n,
     dbSize: (() => { try { return fs.statSync(DB_FILE).size + (fs.existsSync(DB_FILE + '-wal') ? fs.statSync(DB_FILE + '-wal').size : 0); } catch { return 0; } })(),
   };
-  const from30 = today - 29 * 86400000;
-  const recv = db.prepare(`SELECT date(m.date/1000,'unixepoch','localtime') d, COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.date>=? AND ${notBin} GROUP BY d`).all(from30);
-  const sent = db.prepare("SELECT date(m.date/1000,'unixepoch','localtime') d, COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.date>=? AND f.special='sent' GROUP BY d").all(from30);
-  const days = [];
-  for (let i = 29; i >= 0; i--) {
-    const d = new Date(today - i * 86400000);
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    days.push({ d: key, recv: recv.find((r) => r.d === key)?.n || 0, sent: sent.find((r) => r.d === key)?.n || 0 });
-  }
-  const heat = db.prepare(`SELECT CAST(strftime('%w', m.date/1000,'unixepoch','localtime') AS INTEGER) wd, CAST(strftime('%H', m.date/1000,'unixepoch','localtime') AS INTEGER) h, COUNT(*) n
-    FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.date>=? AND ${notBin} GROUP BY wd, h`).all(today - 89 * 86400000);
   const senders = db.prepare(`SELECT m.from_addr addr, MAX(m.from_name) name, COUNT(*) n, SUM(m.seen=0) unread FROM messages m JOIN folders f ON f.id=m.folder_id
-    WHERE m.date>=? AND ${notBin} AND m.from_addr != '' GROUP BY m.from_addr ORDER BY n DESC LIMIT 8`).all(today - 89 * 86400000);
+    WHERE m.date>=? AND ${RECEIVED} AND m.from_addr != '' GROUP BY m.from_addr ORDER BY n DESC LIMIT 8`).all(midnight(now, -89));
   const accounts = db.prepare(`SELECT a.id, a.name, a.email, a.color, a.quota_used, a.quota_total, a.last_sync, a.sync_error,
     (SELECT COUNT(*) FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.account_id=a.id AND m.seen=0 AND f.special='inbox') unread,
     (SELECT COUNT(*) FROM messages m WHERE m.account_id=a.id) total FROM accounts a ORDER BY a.sort, a.id`).all().map((a) => ({ ...a, ...accountStatus(a.id) }));
   const folders = db.prepare(`SELECT f.id, f.name, f.special, f.total, f.unread, f.account_id FROM folders f WHERE f.total > 0 ORDER BY f.total DESC LIMIT 8`).all();
-  const recent = db.prepare(`SELECT ${LIST_COLS} FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.seen=0 AND ${notBin} ORDER BY m.date DESC LIMIT 6`).all();
+  const recent = db.prepare(`SELECT ${LIST_COLS} FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.seen=0 AND ${RECEIVED} ORDER BY m.date DESC LIMIT 6`).all();
   const flaggedList = db.prepare(`SELECT ${LIST_COLS} FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.flagged=1 AND COALESCE(f.special,'') NOT IN ('trash','junk') ORDER BY m.date DESC LIMIT 5`).all();
   const bigAtt = db.prepare(`SELECT ${LIST_COLS} FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.has_attach=1 AND COALESCE(f.special,'') NOT IN ('trash','junk') ORDER BY m.size DESC LIMIT 5`).all();
   return { stats, days, heat, senders, accounts, folders, recent, flaggedList, bigAtt };
@@ -337,6 +327,10 @@ async function api(req, res, url) {
     return;
   }
   if (p === '/overview' && M === 'GET') return json(res, overview());
+  if (p === '/overview/messages' && M === 'GET') {
+    const data = activityMessages(db, q);
+    return data ? json(res, data) : fail(res, 'Ungültiger Zeitraum', 400);
+  }
   if (p === '/messages' && M === 'GET') return json(res, listMessages(q));
   if (p === '/search' && M === 'GET') return json(res, search(q));
 

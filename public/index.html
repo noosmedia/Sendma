@@ -8,6 +8,8 @@
   <script>try{var s=JSON.parse(localStorage.getItem("sendma.look")||"null");if(s){document.documentElement.dataset.theme=s.theme||"aurora";var m=s.mode==="system"?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):s.mode;document.documentElement.dataset.mode=m||"dark";if(s.collapsed)document.documentElement.classList.add("side-collapsed");if(s.animatedBg===false)document.documentElement.classList.add("no-anim-bg")}}catch(e){}</script>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/appearance.css">
+  <link rel="stylesheet" href="/css/overview.css">
   <script type="module" src="/js/main.js"></script>
 </head>
 <body>
@@ -23,7 +25,7 @@
         </a>
         <button class="side-toggle" id="side-toggle" data-tip="Seitenleiste ein-/ausklappen (Strg+B)"><i data-icon="chevLeft"></i></button>
       </div>
-      <button class="compose-btn" id="compose-btn" data-tip-side="Neue E-Mail (C)"><i data-icon="pen"></i><span>Neue E-Mail</span></button>
+      <button class="compose-btn" id="compose-btn" data-tip-side="Neue E-Mail (C)"><i data-icon="pen"></i><span>Neue E-Mail</span><kbd>C</kbd></button>
       <div class="side-scroll" id="side-scroll">
         <div class="nav-links" id="nav-main"></div>
         <div class="nav-accounts" id="nav-accounts"></div>
@@ -40,13 +42,18 @@
       <header class="topbar">
         <div class="search" id="search">
           <i data-icon="search" class="search-ico"></i>
-          <input id="search-input" type="search" placeholder="Alle E-Mails durchsuchen …  (z. B. von:anna anhang:rechnung)" autocomplete="off" spellcheck="false">
+          <input id="search-input" type="search" aria-label="Alle E-Mails durchsuchen" placeholder="E-Mails durchsuchen …" autocomplete="off" spellcheck="false">
           <kbd class="search-kbd">/</kbd>
           <button class="icon-btn sm" id="search-help" data-tip="Suchhilfe"><i data-icon="help"></i></button>
         </div>
         <div class="top-actions">
+          <button id="jump-btn" aria-haspopup="dialog" data-tip="Zu Konto, Ordner oder Ansicht springen (Strg+K)">
+            <i data-icon="move"></i><span>Gehe zu</span><kbd>Strg K</kbd>
+          </button>
           <button class="sync-chip" id="sync-chip" hidden><span class="spinner"></span><span id="sync-text"></span></button>
           <button class="icon-btn" id="sync-btn" data-tip="Alle Konten abrufen"><i data-icon="refresh"></i></button>
+          <button class="icon-btn" popovertarget="appearance" aria-label="Darstellung" data-tip="Darstellung"><i data-icon="palette"></i></button>
+          <div id="appearance" popover aria-label="Darstellung"></div>
           <button class="icon-btn" id="mode-btn" data-tip="Hell/Dunkel umschalten"><i data-icon="sun"></i></button>
           <button class="icon-btn" id="full-btn" data-tip="Vollbild (F11)"><i data-icon="expand"></i></button>
         </div>
@@ -55,6 +62,15 @@
     </div>
   </div>
 
+  <dialog id="jump" aria-label="Gehe zu">
+    <div class="jump-head">
+      <i data-icon="search"></i>
+      <input type="text" role="combobox" aria-controls="jump-list" aria-expanded="true" aria-label="Konto, Ordner oder Ansicht suchen" placeholder="Konto, Ordner oder Ansicht suchen …" autocomplete="off" spellcheck="false">
+      <button class="icon-btn sm" aria-label="Schließen"><i data-icon="x"></i></button>
+    </div>
+    <div id="jump-list" role="listbox" aria-label="Ziele"></div>
+    <div class="jump-help"><kbd>↑</kbd><kbd>↓</kbd> Auswählen <kbd>Enter</kbd> Öffnen <kbd>Esc</kbd> Schließen</div>
+  </dialog>
   <div id="compose-root"></div>
   <div class="toasts" id="toasts" aria-live="polite"></div>
   <div class="tooltip" id="tooltip" role="tooltip"></div>

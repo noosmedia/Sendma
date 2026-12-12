@@ -173,7 +173,11 @@ export function menu(items, at) {
       if (!it) continue;
       if (it === '-') { target.appendChild(h('<hr>')); continue; }
       if (it.title) { target.appendChild(h(`<h6>${esc(it.title)}</h6>`)); continue; }
-      const row = h(`<div class="mi-row ${it.danger ? 'danger' : ''}" role="menuitem">${it.icon ? icon(it.icon) : ''}<span>${esc(it.label)}</span>${it.hint ? `<small>${esc(it.hint)}</small>` : it.sub ? `<small>${icon('chevRight', 'icon-sm')}</small>` : ''}</div>`);
+      const row = h(`<div class="mi-row ${it.danger ? 'danger' : ''}" role="menuitem" tabindex="-1">${it.icon ? icon(it.icon) : ''}<span>${esc(it.label)}</span>${it.hint ? `<small>${esc(it.hint)}</small>` : it.sub ? `<small>${icon('chevRight', 'icon-sm')}</small>` : ''}</div>`);
+      // Ein zweiter Klick auf den Auslöser darf keine darunter geöffnete Aktion auslösen.
+      row.addEventListener('click', (e) => {
+        if (e.detail > 1) e.stopImmediatePropagation();
+      });
       if (it.sub) row.onclick = (e) => { e.stopPropagation(); const r = row.getBoundingClientRect(); menu(typeof it.sub === 'function' ? it.sub() : it.sub, { x: r.right + 4, y: r.top }); };
       else row.onclick = (e) => { e.stopPropagation(); closeMenu(); it.action?.(); };
       target.appendChild(row);
@@ -192,7 +196,20 @@ export function menu(items, at) {
   return el;
 }
 document.addEventListener('mousedown', (e) => { if (openMenuEl && !openMenuEl.contains(e.target)) closeMenu(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && openMenuEl) { closeMenu(); e.stopPropagation(); } }, true);
+document.addEventListener('keydown', (e) => {
+  if (!openMenuEl) return;
+  const rows = $$('.mi-row', openMenuEl);
+  const index = rows.indexOf(document.activeElement);
+  if (e.key === 'Escape') closeMenu();
+  else if (e.key === 'Tab') { closeMenu(); return; }
+  else if (rows.length && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
+    const next = e.key === 'ArrowDown' ? index + 1 : (index <= 0 ? rows.length - 1 : index - 1);
+    rows[next % rows.length].focus();
+  } else if (index >= 0 && ['Enter', ' '].includes(e.key)) rows[index].click();
+  else return;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
 addEventListener('blur', closeMenu);
 
 // ---------- Dialoge ----------
@@ -263,7 +280,8 @@ document.addEventListener('mousedown', () => { clearTimeout(tipTimer); tip()?.cl
 export function countUp(el, to, ms = 1100) {
   const start = performance.now();
   const step = (t) => {
-    const p = Math.min(1, (t - start) / ms); const e = 1 - Math.pow(1 - p, 4);
+    if (!el.isConnected) return;
+    const p = Math.min(1, Math.max(0, (t - start) / ms)); const e = 1 - Math.pow(1 - p, 4);
     el.textContent = fmtNum(Math.round(to * e));
     if (p < 1) requestAnimationFrame(step);
   };

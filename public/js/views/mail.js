@@ -10,9 +10,9 @@ let root, st, offs = [];
 const PAGE = 80;
 
 const LAYOUTS = [
-  ['columns', 'columns', 'Spalten: Liste links, Lesebereich rechts'],
+  ['columns', 'columns', 'Spalten'],
   ['bottom', 'rows', 'Lesebereich unten'],
-  ['list', 'list', 'Nur Liste (Mail öffnet sich ganzseitig)'],
+  ['list', 'list', 'Nur Liste'],
   ['cards', 'grid', 'Karten'],
 ];
 
@@ -22,17 +22,17 @@ export function render(container, r) {
   root.innerHTML = `<div class="mailview">
     <section class="pane listpane">
       <div class="list-head">
-        <div class="list-title"><h2 class="grad" id="lv-title"></h2><span class="cnt" id="lv-count"></span></div>
+        <div class="list-title"><h2 class="grad" id="lv-title"></h2><span class="cnt" id="lv-count"></span>
+          <button class="icon-btn sm" id="lv-layout" aria-label="Ansichtsart" aria-haspopup="menu" data-tip="Ansichtsart ändern"></button></div>
         <div class="list-tools">
           <div class="seg" id="lv-filter">
-            <button data-f="all" class="on">Alle</button><button data-f="unread">Ungelesen</button><button data-f="flagged">${icon('flag')}</button><button data-f="attach">${icon('paperclip')}</button>
+            <button data-f="all" class="on">Alle</button><button data-f="unread">Ungelesen</button><button data-f="flagged" aria-label="Markiert" data-tip="Markiert">${icon('flag')}</button><button data-f="attach" aria-label="Mit Anhang" data-tip="Mit Anhang">${icon('paperclip')}</button>
           </div>
           <span class="grow"></span>
           <button class="icon-btn sm" id="lv-selall" data-tip="Alle E-Mails der Liste auswählen">${icon('checkSquare')}</button>
           <button class="icon-btn sm" id="lv-threads" data-tip="Als Konversationen gruppieren">${icon('layers')}</button>
           <button class="icon-btn sm" id="lv-preview" data-tip="Vorschau: wie viel Text je E-Mail">${icon('eye')}</button>
           <button class="icon-btn sm" id="lv-density" data-tip="Kompakte Liste">${icon('dash')}</button>
-          <div class="seg" id="lv-layout">${LAYOUTS.map(([k, ic, t]) => `<button data-l="${k}" data-tip="${esc(t)}">${icon(ic)}</button>`).join('')}</div>
         </div>
       </div>
       <div class="bulkbar" id="lv-bulk" hidden></div>
@@ -53,7 +53,7 @@ export function render(container, r) {
   ];
 }
 
-export function destroy() { offs.forEach((f) => f()); offs = []; }
+export function destroy() { st.reqId++; offs.forEach((f) => f()); offs = []; }
 
 export function navigate(r) {
   const prev = st.r;
@@ -75,7 +75,10 @@ function updateTitle() {
   if (r.view === 'folder') { const f = folderById(r.folder); title = folderName(f) || 'Ordner'; const a = f && accountById(f.account_id); root.querySelector('.listpane').style.setProperty('--c1', a?.color || 'var(--accent-1)'); }
   else if (r.view === 'search') { title = 'Suche'; c = 'home'; }
   else { title = VIEWS[r.view]?.title || 'Posteingang'; c = VIEWS[r.view]?.c || 'inbox'; }
-  const t = $('#lv-title'); t.textContent = title;
+  const account = accountById(r.account || (r.view === 'folder' && folderById(r.folder)?.account_id));
+  const t = $('#lv-title');
+  t.textContent = account ? `${title} · ${account.name || account.email}` : title;
+  t.dataset.tip = t.textContent;
   if (r.view !== 'folder') { root.querySelector('.listpane').style.setProperty('--c1', `var(--c-${c}-1)`); }
   root.querySelector('.listpane').style.setProperty('--c2', `var(--c-${c}-2)`);
   document.title = `${title} – Sendma`;
@@ -89,7 +92,7 @@ function applyLayout() {
   mv.classList.toggle('compact', s.density === 'compact');
   mv.dataset.preview = String(s.previewLines ?? 1);
   mv.dataset.chips = s.showAccountChip === false ? '0' : '1';
-  $$('#lv-layout button').forEach((b) => b.classList.toggle('on', b.dataset.l === (s.layout || 'columns')));
+  $('#lv-layout').innerHTML = icon(LAYOUTS.find(([k]) => k === s.layout)?.[1] || 'columns') + icon('chevDown', 'icon-sm');
   $('#lv-threads')?.classList.toggle('on', !!s.threads);
   $('#lv-density')?.classList.toggle('on', s.density === 'compact');
   const lw = Number(localStorage.getItem('sendma.listW')) || 440; mv.style.setProperty('--list-w', `${lw}px`);
@@ -101,6 +104,7 @@ async function reload(keep) {
   const r = st.r; if (!r) return;
   const id = ++st.reqId;
   const list = $('#lv-list');
+  if (!list) return;
   if (!keep) { list.innerHTML = skeleton(); list.dataset.sig = ''; list.scrollTop = 0; }
   const scrollTop = list.scrollTop;
   try {
@@ -110,7 +114,7 @@ async function reload(keep) {
       const p = new URLSearchParams({ q: r.q, limit: '300' });
       if (r.account) p.set('account', r.account);
       data = await api(`/search?${p}`);
-      if (id !== st.reqId) return;
+      if (!list.isConnected || id !== st.reqId) return;
       st.terms = data.terms || [];
       st.searchInfo = data;
       st.items = applyFilter(data.items);
@@ -121,7 +125,7 @@ async function reload(keep) {
       if (r.account) p.set('account', r.account);
       if (st.filter !== 'all') p.set(st.filter, '1');
       data = await api(`/messages?${p}`);
-      if (id !== st.reqId) return;
+      if (!list.isConnected || id !== st.reqId) return;
       st.items = data.items; st.total = data.total; st.terms = [];
     }
     renderList();
@@ -138,6 +142,8 @@ function applyFilter(items) {
 
 async function loadMore() {
   if (st.loading || st.r.view === 'search' || st.items.length >= st.total) return;
+  const current = st;
+  const id = st.reqId;
   st.loading = true;
   const p = new URLSearchParams({ view: st.r.view, limit: String(PAGE), offset: String(st.items.length), threads: S.settings.threads ? '1' : '0' });
   if (st.r.folder) p.set('folder', st.r.folder);
@@ -145,11 +151,13 @@ async function loadMore() {
   if (st.filter !== 'all') p.set(st.filter, '1');
   try {
     const data = await api(`/messages?${p}`);
+    if (st !== current || id !== st.reqId || !$('#lv-list')) return;
     const known = new Set(st.items.map((m) => m.id));
     st.items.push(...data.items.filter((m) => !known.has(m.id)));
     st.total = data.total;
     renderList(true);
-  } finally { st.loading = false; }
+  } catch (e) { if (st === current && id === st.reqId) errToast(e); }
+  finally { current.loading = false; }
 }
 
 function skeleton() {
@@ -177,26 +185,21 @@ function itemHtml(m, i) {
   const icons = `<span class="icons">${m.priority ? icon('alert', 'pr') : ''}${att ? icon('paperclip') : ''}${m.answered ? icon('reply') : ''}${flagged ? icon('flagFill', 'fl') : ''}</span>`;
   const tc = m.tcount > 1 ? `<span class="tc">${m.tcount}</span>` : '';
   const av = `<div class="av-wrap" data-check>${avatar(m.from_name, m.from_addr)}<span class="chk">${icon('check', 'icon-sm')}</span></div>`;
-  const hover = `<div class="hover-acts">
-    <button class="icon-btn" data-q="archive" data-tip="Archivieren">${icon('archive')}</button>
-    <button class="icon-btn" data-q="delete" data-tip="Löschen">${icon('trash')}</button>
-    ${m.folder_special === 'junk' ? `<button class="icon-btn" data-q="notspam" data-tip="Kein Spam – zurück in den Posteingang">${icon('inbox')}</button>` : `<button class="icon-btn" data-q="spam" data-tip="Als Spam markieren">${icon('spam')}</button>`}
-    <button class="icon-btn" data-q="${unread ? 'read' : 'unread'}" data-tip="${unread ? 'Als gelesen markieren' : 'Als ungelesen markieren'}">${icon(unread ? 'mailOpen' : 'mail')}</button>
-    <button class="icon-btn" data-q="${flagged ? 'unflag' : 'flag'}" data-tip="${flagged ? 'Markierung entfernen' : 'Markieren'}">${icon(flagged ? 'flagFill' : 'flag')}</button>
-    <button class="icon-btn" data-q="snooze" data-tip="Zurückstellen">${icon('clock')}</button></div>`;
+  const actions = `<button class="icon-btn sm message-actions" aria-label="Aktionen für ${esc(who)}" aria-haspopup="menu" data-tip="Weitere Aktionen">${icon('more')}</button>`;
   const cls = `mi ${st.altIdx % 2 ? 'alt' : ''} ${unread ? 'unread' : ''} ${st.sel === m.id ? 'sel' : ''} ${st.checked.has(m.id) ? 'checked' : ''}`;
   if (cards) {
     return `<div class="${cls}" data-id="${m.id}" style="--i:${i}">
-      <div class="card-top">${av}<div style="min-width:0;flex:1"><div class="l1"><span class="from">${esc(who)}</span>${tc}</div><time>${esc(fmtDate(m.date))}</time></div>${icons}</div>
-      <div class="subj">${subj}</div><div class="snip ${m.hit ? 'hit' : ''}">${snip}</div>${chips ? `<div class="meta-chips">${chips}</div>` : ''}${hover}</div>`;
+      <div class="card-top">${av}<div style="min-width:0;flex:1"><div class="l1"><span class="from">${esc(who)}</span>${tc}</div><time>${esc(fmtDate(m.date))}</time></div>${icons}${actions}</div>
+      <div class="subj">${subj}</div><div class="snip ${m.hit ? 'hit' : ''}">${snip}</div>${chips ? `<div class="meta-chips">${chips}</div>` : ''}</div>`;
   }
   return `<div class="${cls}" data-id="${m.id}" style="--i:${i}">${av}
     <div class="body"><div class="l1"><span class="from">${esc(who)}</span>${tc}${icons}<time title="${esc(fmtDate(m.date, true))}">${esc(fmtDate(m.date))}</time></div>
-      <div class="subj">${subj}<span class="snip"> – ${snip}</span></div><div class="snip ${m.hit ? 'hit' : ''}">${snip}</div>${chips ? `<div class="meta-chips">${chips}</div>` : ''}</div>${hover}</div>`;
+      <div class="subj">${subj}<span class="snip"> – ${snip}</span></div><div class="snip ${m.hit ? 'hit' : ''}">${snip}</div>${chips ? `<div class="meta-chips">${chips}</div>` : ''}</div>${actions}</div>`;
 }
 
 function renderList(append = false) {
   const list = $('#lv-list');
+  if (!list) return;
   const r = st.r;
   const cnt = $('#lv-count');
   if (r.view === 'search') {
@@ -300,6 +303,7 @@ function afterAction(action, ids) {
 
 function patchItems() {
   const list = $('#lv-list');
+  if (!list) return;
   const top = list.scrollTop;
   renderList(true);
   list.scrollTop = top;
@@ -353,11 +357,11 @@ function bind() {
   const list = $('#lv-list');
   list.addEventListener('click', (e) => {
     if (st.suppressClick) return;
-    const q = e.target.closest('[data-q]');
+    const actions = e.target.closest('.message-actions');
     const item = e.target.closest('.mi[data-id]');
     if (!item) return;
     const id = Number(item.dataset.id);
-    if (q) { e.stopPropagation(); quick(q.dataset.q, selectedIds(item).includes(id) && st.checked.size ? [...st.checked] : [id], q); return; }
+    if (actions) { showActions(item, actions); return; }
     if (e.target.closest('[data-check]') || e.ctrlKey || e.metaKey) { toggleCheck(id); return; }
     if (e.shiftKey && (st.anchor || st.sel)) { rangeCheck(st.anchor || st.sel, id); return; }
     st.anchor = id;
@@ -366,7 +370,7 @@ function bind() {
   });
   list.addEventListener('dblclick', (e) => {
     const item = e.target.closest('.mi[data-id]');
-    if (!item || e.target.closest('[data-q], [data-check]')) return;
+    if (!item || e.target.closest('.message-actions, [data-check]')) return;
     // Doppelklick: E-Mail in einem eigenen Fenster öffnen
     openMailWindow(Number(item.dataset.id));
   });
@@ -374,13 +378,17 @@ function bind() {
   list.addEventListener('contextmenu', (e) => {
     const item = e.target.closest('.mi[data-id]'); if (!item) return;
     e.preventDefault();
+    showActions(item, { x: e.clientX, y: e.clientY });
+  });
+
+  function showActions(item, at) {
     const id = Number(item.dataset.id);
     if (!st.checked.has(id) && st.checked.size) { st.checked.clear(); patchItems(); }
     const ids = selectedIds(item);
     const m = st.items.find((x) => x.id === id);
-    const at = { x: e.clientX, y: e.clientY };
     menu([
       ids.length === 1 && { label: 'Öffnen', icon: 'mailOpen', action: () => openMsg(id) },
+      ids.length === 1 && window.webkit?.messageHandlers?.sendma && { label: 'In neuem Fenster öffnen', icon: 'external', action: () => openMailWindow(id) },
       ids.length === 1 && { label: 'Antworten', icon: 'reply', action: async () => openCompose({ mode: 'reply', message: await api(`/messages/${id}`) }) },
       ids.length === 1 && { label: 'Allen antworten', icon: 'replyAll', action: async () => openCompose({ mode: 'replyAll', message: await api(`/messages/${id}`) }) },
       ids.length === 1 && { label: 'Weiterleiten', icon: 'forward', action: async () => openCompose({ mode: 'forward', message: await api(`/messages/${id}`) }) },
@@ -397,7 +405,7 @@ function bind() {
       ids.length === 1 && { label: `Alle von ${m.from_name || m.from_addr}`, icon: 'search', action: () => go(`#/search?q=${encodeURIComponent('von:' + m.from_addr)}`) },
       ids.length === 1 && m.from_addr && { label: 'Absender als Kontakt speichern …', icon: 'users', action: () => openContactDialog(m.from_addr, m.from_name) },
     ], at);
-  });
+  }
   // Eigenes Ziehen auf Ordner (statt des WebKit-Zieh-Bilds, das schon bei winzigen Mausbewegungen erschien)
   list.addEventListener('mousedown', (e) => {
     if (e.button !== 0 || e.target.closest('button, [data-check]')) return;
@@ -453,11 +461,17 @@ function bind() {
     $$('#lv-filter button').forEach((x) => x.classList.toggle('on', x.dataset.f === st.filter));
     reload(false);
   });
-  $('#lv-layout').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-l]'); if (!b) return;
-    saveSettings({ layout: b.dataset.l }).then(() => { applyLayout(); renderList(); if (st.sel) openMsg(st.sel, false); });
-    applyLayout(); renderList();
-  });
+  $('#lv-layout').onclick = (e) => {
+    menu(LAYOUTS.map(([key, glyph, label]) => ({
+      label, icon: glyph, hint: key === S.settings.layout ? '✓' : '',
+      action: () => {
+        if (key === S.settings.layout) return;
+        saveSettings({ layout: key }).catch(errToast);
+        renderList();
+        if (st.sel) openMsg(st.sel, false);
+      },
+    })), e.currentTarget);
+  };
   $('#lv-threads').onclick = () => { saveSettings({ threads: !S.settings.threads }); applyLayout(); reload(false); toast(S.settings.threads ? 'Konversationen werden gruppiert' : 'Einzelne E-Mails werden angezeigt', { ms: 2000, icon: 'layers' }); };
   $('#lv-preview').onclick = (e) => {
     const cur = Number(S.settings.previewLines ?? 1);

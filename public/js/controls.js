@@ -317,24 +317,31 @@ function initContextMenu() {
 }
 
 // ---------------------------------------------------------------- Start
+const enhancers = { number: enhanceNumber, date: enhanceDate, time: enhanceTime, color: enhanceColor, search: enhanceSearch };
+
+function enhanceField(el) {
+  if (el.hasAttribute('title')) convertTitle(el);
+  if (el.hasAttribute('data-enh')) return;
+  if (el.tagName === 'SELECT') enhanceSelect(el);
+  if (el.tagName === 'INPUT') enhancers[el.type]?.(el);
+}
+
 export function enhance(root = document) {
-  $$('select:not([data-enh])', root).forEach(enhanceSelect);
-  $$('input[type=number]:not([data-enh])', root).forEach(enhanceNumber);
-  $$('input[type=date]:not([data-enh])', root).forEach(enhanceDate);
-  $$('input[type=time]:not([data-enh])', root).forEach(enhanceTime);
-  $$('input[type=color]:not([data-enh])', root).forEach(enhanceColor);
-  $$('input[type=search]:not([data-enh])', root).forEach(enhanceSearch);
-  $$('[title]', root).forEach(convertTitle);
+  if (root.nodeType === Node.ELEMENT_NODE) enhanceField(root);
+  root.querySelectorAll('select, input, [title]').forEach(enhanceField);
 }
 
 export function initControls() {
   enhance();
-  let pending = false;
-  new MutationObserver((ms) => {
-    for (const m of ms) if (m.type === 'attributes') convertTitle(m.target);
-    if (pending) return;
-    pending = true;
-    queueMicrotask(() => { pending = false; enhance(); });
+  // Zahlen, Diagramme und Uhr aktualisieren häufig nur Text. Dafür müssen
+  // nicht alle Felder der gesamten Anwendung erneut durchsucht werden.
+  new MutationObserver((changes) => {
+    for (const change of changes) {
+      if (change.type === 'attributes') convertTitle(change.target);
+      for (const node of change.addedNodes) {
+        if (node.nodeType === Node.ELEMENT_NODE && node.isConnected) enhance(node);
+      }
+    }
   }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['title'] });
   document.addEventListener('scroll', (e) => { if (!Pop.el?.contains(e.target)) Pop.close(); }, true);
   addEventListener('resize', () => Pop.close());

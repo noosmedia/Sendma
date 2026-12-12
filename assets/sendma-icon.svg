@@ -1,41 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Sendma</title>
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#1d1450"/>
-      <stop offset="1" stop-color="#0a0f26"/>
+    <linearGradient id="wing" x1="0" y1=".9" x2="1" y2="0">
+      <stop stop-color="#278bff"/>
+      <stop offset=".6" stop-color="#32d5ff"/>
+      <stop offset="1" stop-color="#86f4ff"/>
     </linearGradient>
-    <radialGradient id="glow" cx=".5" cy=".55" r=".5">
-      <stop offset="0" stop-color="#c084fc" stop-opacity=".45"/>
-      <stop offset=".6" stop-color="#22d3ee" stop-opacity=".12"/>
-      <stop offset="1" stop-color="#22d3ee" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="env" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#8b5cf6"/>
-      <stop offset=".55" stop-color="#22d3ee"/>
-      <stop offset="1" stop-color="#f472b6"/>
+    <linearGradient id="fold" x1="0" y1="1" x2=".8" y2=".1">
+      <stop stop-color="#9580ff"/>
+      <stop offset=".48" stop-color="#4265f6"/>
+      <stop offset="1" stop-color="#2454bf"/>
     </linearGradient>
-    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="1" stop-color="#e0e7ff"/>
+    <linearGradient id="sail" x1=".8" y1="0" x2=".36" y2="1">
+      <stop stop-color="#4ddaff"/>
+      <stop offset=".52" stop-color="#488dff"/>
+      <stop offset="1" stop-color="#8951f7"/>
     </linearGradient>
-    <filter id="neon" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3.4"/></filter>
   </defs>
-  <rect width="128" height="128" rx="30" fill="url(#bg)"/>
-  <circle cx="64" cy="68" r="52" fill="url(#glow)"/>
-  <!-- Umschlag mit Leuchtschein -->
-  <g fill="none" stroke="url(#env)" stroke-width="9" stroke-linejoin="round" stroke-linecap="round">
-    <rect x="22" y="38" width="76" height="56" rx="12" opacity=".7" filter="url(#neon)"/>
-    <rect x="22" y="38" width="76" height="56" rx="12"/>
-    <path d="M27 45 L60 69 L93 45" opacity=".7" filter="url(#neon)"/>
-    <path d="M27 45 L60 69 L93 45"/>
-  </g>
-  <!-- Papierflieger -->
-  <g transform="translate(70 18) rotate(8)">
-    <path d="M2 22 L46 4 L34 44 L24 30 Z" fill="#a5b4fc" opacity=".5" filter="url(#neon)"/>
-    <path d="M2 22 L46 4 L34 44 L24 30 Z" fill="url(#paper)"/>
-    <path d="M24 30 L46 4 L19 26 Z" fill="#c7d2fe"/>
-    <path d="M24 30 L22 40 L28 35 Z" fill="#a5b4fc"/>
-  </g>
-  <path d="M106 86 l2.6 5.6 l5.6 2.6 l-5.6 2.6 l-2.6 5.6 l-2.6 -5.6 l-5.6 -2.6 l5.6 -2.6 z" fill="#f0abfc"/>
-  <circle cx="18" cy="24" r="2.4" fill="#67e8f9"/>
+  <path fill="url(#fold)" d="M37 69 119 11 79 87 36 109Q31 111 32 105Z"/>
+  <path fill="#343ca8" d="M52 78 79 87 36 109Q34 110 33 109Z"/>
+  <path fill="url(#wing)" d="M9 49 114 9Q121 6 123 12L37 70 9 60Q-3 55 9 49Z"/>
+  <path fill="url(#sail)" d="M52 78 120 9Q126 11 123 20L91 114Q88 123 81 116Z"/>
+  <path fill="#c6f5ff" d="M52 78 120 9 56 83Z" opacity=".8"/>
 </svg>

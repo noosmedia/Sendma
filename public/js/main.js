@@ -1,3 +1,5 @@
+import { initJump } from './jump.js';
+import { initAppearance } from './appearance.js';
 // Sendma – Hauptsteuerung
 import { $, $$, h, esc, icon, hydrateIcons, api, toast, errToast, menu, promptBox, confirmBox, chime, debounce, fmtNum } from './ui.js';
 import { S, on, fire, refreshState, saveSettings, applyLook, folderName, folderIcon, foldersOf, VIEWS, accountById, go, ZOOM_STEPS } from './store.js';
@@ -78,7 +80,7 @@ function navLink(key, title, ic, c, count, muted) {
 const closedSecs = new Set(JSON.parse(localStorage.getItem('sendma.closedSec') || '[]'));
 function navSec(key, title, inner) {
   return `<div class="nav-sec ${closedSecs.has(key) ? 'closed' : ''}" data-sec="${key}">
-    <div class="nav-sec-head" data-sec-head="${key}"><span>${esc(title)}</span>${icon('chevDown', 'acc-chev icon-sm')}</div>
+    <button class="nav-sec-head" aria-expanded="${!closedSecs.has(key)}" data-sec-head="${key}"><span>${esc(title)}</span>${icon('chevDown', 'acc-chev icon-sm')}</button>
     <div class="nav-sec-body">${inner}</div></div>`;
 }
 
@@ -119,6 +121,7 @@ function initSidebar() {
     if (sh) {
       const key = sh.dataset.secHead;
       const sec = sh.parentElement; sec.classList.toggle('closed');
+      sh.setAttribute('aria-expanded', String(!sec.classList.contains('closed')));
       if (sec.classList.contains('closed')) closedSecs.add(key); else closedSecs.delete(key);
       try { localStorage.setItem('sendma.closedSec', JSON.stringify([...closedSecs])); } catch {}
       return;
@@ -212,7 +215,7 @@ function clock() {
 }
 
 // ---------- Live-Ereignisse vom Server ----------
-const refreshSoon = debounce(async () => { await refreshState().catch(() => {}); renderSidebar(); }, 250);
+const refreshSoon = debounce(async () => { await refreshState().catch(() => {}); }, 250);
 function initEvents() {
   const es = new EventSource('/api/events');
   es.addEventListener('changed', (e) => { refreshSoon(); fire('changed', JSON.parse(e.data)); });
@@ -300,7 +303,7 @@ function updateSyncChip() {
 function initKeys() {
   document.addEventListener('keydown', (e) => {
     const t = e.target;
-    const typing = t.closest('input, textarea, select, [contenteditable="true"]');
+    const typing = t.closest?.('input, textarea, select, [contenteditable="true"]');
     if ((e.ctrlKey || e.metaKey) && !e.altKey && ['+', '=', '-', '0'].includes(e.key)) {
       e.preventDefault();
       const cur = Number(S.settings.zoom) || 1;
@@ -315,7 +318,7 @@ function initKeys() {
     if (e.key === 'F11') { e.preventDefault(); toggleFull(); return; }
     if (e.key === 'F5' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'r')) { e.preventDefault(); location.reload(); return; }
     if (typing) return;
-    if (document.querySelector('.modal-back, .menu')) return;
+    if (document.querySelector('.modal-back, .menu, :popover-open, dialog[open]')) return;
     if (e.ctrlKey || e.metaKey || e.altKey) { current?.mod.onKey?.(e); return; }
     if (e.key === '/') { e.preventDefault(); $('#search-input').focus(); $('#search-input').select(); return; }
     if (e.key === 'c' && !document.querySelector('.compose')) { e.preventDefault(); openCompose({ mode: 'new' }); return; }
@@ -363,6 +366,8 @@ async function init() {
   catch (e) { view.innerHTML = `<div class="empty"><h3>Sendma-Server nicht erreichbar</h3><p>${esc(e.message)}</p></div>`; return; }
   renderSidebar();
   initSidebar();
+  initAppearance();
+  initJump();
   initEvents();
   initKeys();
   initSearch(go);

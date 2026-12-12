@@ -1,3 +1,4 @@
+import { themeOptions } from '../appearance.js';
 // Sendma – Einstellungen
 import { $, $$, h, esc, icon, api, toast, errToast, modal, confirmBox, fmtDate } from '../ui.js';
 import { S, on, refreshState, saveSettings, accountById, foldersOf, folderName, go } from '../store.js';
@@ -8,8 +9,6 @@ const SECTIONS = [
   ['accounts', 'Konten', 'globe'], ['calendar', 'Kalender', 'calendar'], ['look', 'Darstellung', 'palette'], ['reading', 'Lesen & Schreiben', 'mailOpen'],
   ['notify', 'Abruf & Hinweise', 'bell'], ['templates', 'Vorlagen', 'template'], ['rules', 'Regeln', 'wand'], ['keys', 'Tastenkürzel', 'keyboard'], ['about', 'Über Sendma', 'info'],
 ];
-const THEMES = [['aurora', 'Aurora', '#8b5cf6', '#22d3ee', '#f472b6'], ['sunset', 'Sonnenuntergang', '#fb7185', '#fbbf24', '#f97316'], ['ozean', 'Ozean', '#06b6d4', '#34d399', '#3b82f6'], ['wald', 'Wald', '#22c55e', '#a3e635', '#fbbf24'], ['mitternacht', 'Mitternacht', '#e5e7eb', '#a78bfa', '#60a5fa'], ['schlicht', 'Klassisch dunkel', '#313338', '#6b9cf2', 'rgba(255,255,255,.14)', 'dark'], ['schlicht', 'Klassisch hell', '#f1f2f4', '#5576b0', 'rgba(20,30,50,.18)', 'light']];
-const themeOn = (s, k, mode) => s.theme === k && (!mode || (s.mode === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : (s.mode || 'dark')) === mode);
 const SEC = [[1, 'SSL/TLS'], [0, 'STARTTLS'], [2, 'Keine (unsicher)']];
 
 const qparams = () => new URLSearchParams(location.hash.split('?')[1] || '');
@@ -234,7 +233,7 @@ async function drawCalendar() {
 function drawLook() {
   const s = S.settings;
   const body = $('#set-body');
-  body.innerHTML = `<div class="card"><h3>${icon('palette')}Farbwelt</h3><div class="themes">${THEMES.map(([k, n, a, b, c, mode]) => `<div class="theme-card ${themeOn(s, k, mode) ? 'on' : ''}" data-theme-k="${k}" data-mode-k="${mode || ''}"><div class="sw" style="background:${mode ? `linear-gradient(135deg, ${a} 0 60%, ${b} 60% 100%)` : `linear-gradient(120deg, ${a}, ${b} 55%, ${c})`};${mode ? `box-shadow:inset 0 0 0 1px ${c}` : ''}"></div><b>${n}</b></div>`).join('')}</div></div>
+  body.innerHTML = `<div class="card"><h3>${icon('palette')}Farbwelt</h3>${themeOptions()}</div>
     <div class="card"><h3>${icon('sun')}Hell oder dunkel</h3><div class="seg" id="mode-seg">${[['dark', 'Dunkel', 'moon'], ['light', 'Hell', 'sun'], ['system', 'Wie System', 'globe']].map(([k, t, ic]) => `<button data-m="${k}" class="${(s.mode || 'dark') === k ? 'on' : ''}">${icon(ic)}${t}</button>`).join('')}</div>
       ${toggleRow('animatedBg', 'Animierter Hintergrund', 'Sanft wandernde Farbflächen im Hintergrund')}</div>
     <div class="card"><h3>${icon('columns')}Ansichtsart der E-Mail-Liste</h3><div class="layout-cards">${[
@@ -245,7 +244,6 @@ function drawLook() {
       <div class="set-row"><div class="lbl"><b>Vorschautext</b><span>Wie viel Text unter Absender und Betreff steht</span></div><div class="seg" id="prev-seg">${[[0, 'Aus'], [1, '1 Zeile'], [2, '2 Zeilen'], [3, '3 Zeilen']].map(([v, t]) => `<button data-pl="${v}" class="${Number(s.previewLines ?? 1) === v ? 'on' : ''}">${t}</button>`).join('')}</div></div>
       ${toggleRow('showAccountChip', 'Konto-Etikett in der Liste', 'Zeigt bei jeder E-Mail, in welches Postfach sie gehört')}
       ${toggleRow('threads', 'Konversationen gruppieren', 'Antworten und Weiterleitungen zu einem Thema zusammenfassen')}</div>`;
-  body.querySelectorAll('[data-theme-k]').forEach((c) => (c.onclick = () => { saveSettings(c.dataset.modeK ? { theme: c.dataset.themeK, mode: c.dataset.modeK } : { theme: c.dataset.themeK }); drawLook(); }));
   body.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => { saveSettings({ mode: b.dataset.m }); drawLook(); }));
   body.querySelectorAll('[data-layout]').forEach((c) => (c.onclick = () => { saveSettings({ layout: c.dataset.layout }); drawLook(); toast('Ansicht geändert', { type: 'ok', ms: 1500 }); }));
   body.querySelectorAll('[data-d]').forEach((b) => (b.onclick = () => { saveSettings({ density: b.dataset.d }); drawLook(); }));
@@ -363,7 +361,7 @@ function editRule(r) {
 
 // ---------- Tastenkürzel & Info ----------
 function drawKeys() {
-  const keys = [['C', 'Neue E-Mail'], ['/', 'Suchen'], ['J / ↓', 'Nächste E-Mail'], ['K / ↑', 'Vorherige E-Mail'], ['R', 'Antworten'], ['A', 'Allen antworten'], ['F', 'Weiterleiten'], ['E', 'Archivieren'], ['Entf / #', 'Löschen'],
+  const keys = [['C', 'Neue E-Mail'], ['/', 'Suchen'], ['Strg+K', 'Gehe zu Konto, Ordner oder Ansicht'], ['J / ↓', 'Nächste E-Mail'], ['K / ↑', 'Vorherige E-Mail'], ['R', 'Antworten'], ['A', 'Allen antworten'], ['F', 'Weiterleiten'], ['E', 'Archivieren'], ['Entf / #', 'Löschen'],
     ['U', 'Als ungelesen markieren'], ['S', 'Markieren'], ['Z', 'Zurückstellen'], ['V', 'Verschieben'], ['X', 'Auswählen'], ['Strg+A', 'Alle auswählen'], ['Esc', 'Schließen / Auswahl aufheben'],
     ['Strg+F', 'In der E-Mail suchen'], ['Enter / F3', 'Nächste Fundstelle'], ['Umschalt+Enter', 'Vorherige Fundstelle'], ['Strg+Enter', 'Senden (im Schreibfenster)'], ['Strg+S', 'Entwurf speichern'],
     ['G dann I', 'Posteingang'], ['G dann U', 'Ungelesen'], ['G dann S', 'Markiert'], ['G dann T', 'Gesendet'], ['G dann D', 'Entwürfe'], ['G dann O', 'Übersicht'], ['G dann K', 'Kontakte'], ['G dann C', 'Kalender'], ['N (im Kalender)', 'Neuer Termin'], ['M / W / D / L (im Kalender)', 'Monat / Woche / Tag / Liste'], ['Strg+B', 'Seitenleiste ein/aus'], ['F11', 'Vollbild'], ['F5', 'Neu laden'], ['?', 'Diese Hilfe']];

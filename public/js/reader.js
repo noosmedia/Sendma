@@ -1,3 +1,4 @@
+import { landscape } from './landscape.js';
 // Sendma – Lesebereich (Konversation, sichere HTML-Anzeige, Treffer-Navigation)
 import { $, $$, h, esc, icon, api, toast, errToast, menu, modal, avatar, fmtDate, fmtSize, hue, promptBox, confirmBox } from './ui.js';
 import { S, accountById, folderName, foldersOf, saveSettings, go } from './store.js';
@@ -218,7 +219,11 @@ function expand(card) {
 // ---------- Anzeige ----------
 export function emptyReader(root, text = 'Wähle eine E-Mail aus der Liste aus.') {
   ctx = null;
-  root.innerHTML = `<div class="reader-empty"><div><div class="art"><div class="env"><svg viewBox="0 0 140 100" preserveAspectRatio="none" aria-hidden="true"><path d="M10 12 L70 58 L130 12"/></svg></div><div class="plane"><svg viewBox="-6 -6 60 60" overflow="visible" aria-hidden="true"><defs><linearGradient id="rp-paper" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e0e7ff"/></linearGradient><filter id="rp-neon" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.6"/></filter></defs><g transform="rotate(8 24 24)"><path d="M2 22 L46 4 L34 44 L24 30 Z" fill="#a5b4fc" opacity=".5" filter="url(#rp-neon)"/><path d="M2 22 L46 4 L34 44 L24 30 Z" fill="url(#rp-paper)" stroke="#a5b4fc" stroke-width=".8" stroke-linejoin="round"/><path d="M24 30 L46 4 L19 26 Z" fill="#c7d2fe"/><path d="M24 30 L22 40 L28 35 Z" fill="#a5b4fc"/></g></svg></div></div><h3>Nichts ausgewählt</h3><p>${esc(text)}</p></div></div>`;
+  root.innerHTML = `<div class="reader-empty"><div>
+    <div class="postcard">${landscape()}</div>
+    <h3>${esc(text)}</h3>
+    <div class="reader-hints"><span><kbd>↓</kbd> <kbd>↑</kbd> Blättern</span><span><kbd>/</kbd> Suchen</span><span><kbd>C</kbd> Schreiben</span></div>
+  </div></div>`;
 }
 
 export async function showMessage(root, id, { terms = [], threads = true, onAction, onBack, listMode = false } = {}) {
@@ -288,7 +293,7 @@ export async function showMessage(root, id, { terms = [], threads = true, onActi
   const delay = Number(S.settings.markReadDelay ?? 1);
   if (unreadIds.size && delay >= 0) {
     setTimeout(() => {
-      if (ctx?.token !== token) return;
+      if (ctx?.token !== token || !root.isConnected) return;
       api('/messages/action', { body: { ids: [...unreadIds], action: 'read' } }).then(() => onAction?.('read', [...unreadIds])).catch(() => {});
     }, delay * 1000);
   }
