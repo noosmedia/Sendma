@@ -1,3 +1,4 @@
+import { DEFAULT_ZOOM } from './zoom.js';
 import { landscape } from './landscape.js';
 // Sendma – Lesebereich (Konversation, sichere HTML-Anzeige, Treffer-Navigation)
 import { $, $$, h, esc, icon, api, toast, errToast, menu, modal, avatar, fmtDate, fmtSize, hue, promptBox, confirmBox } from './ui.js';
@@ -595,7 +596,7 @@ export function startViewWindow() {
   // Fenster läuft mit Zoom 1 (PDF-Betrachter), Kopfzeile in der eingestellten Ansichtsgröße
   // (ohne Fenster-Brücke setzt applyLook den Zoom per CSS auf die ganze Seite – den PDF-Betrachter bricht das)
   document.documentElement.style.zoom = '';
-  el.querySelector('header').style.zoom = String(Number(S.settings?.zoom) || 1);
+  el.querySelector('header').style.zoom = String(Number(S.settings?.zoom) || DEFAULT_ZOOM);
   document.body.appendChild(el);
   attButtons(m, a, el);
 }

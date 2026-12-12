@@ -2,7 +2,8 @@ import { initJump } from './jump.js';
 import { initAppearance } from './appearance.js';
 // Sendma – Hauptsteuerung
 import { $, $$, h, esc, icon, hydrateIcons, api, toast, errToast, menu, promptBox, confirmBox, chime, debounce, fmtNum } from './ui.js';
-import { S, on, fire, refreshState, saveSettings, applyLook, folderName, folderIcon, foldersOf, VIEWS, accountById, go, ZOOM_STEPS } from './store.js';
+import { S, on, fire, refreshState, saveSettings, applyLook, folderName, folderIcon, foldersOf, VIEWS, accountById, go } from './store.js';
+import { keyboardZoom, zoomPercent } from './zoom.js';
 import * as overview from './views/overview.js';
 import * as mail from './views/mail.js';
 import * as contacts from './views/contacts.js';
@@ -306,12 +307,9 @@ function initKeys() {
     const typing = t.closest?.('input, textarea, select, [contenteditable="true"]');
     if ((e.ctrlKey || e.metaKey) && !e.altKey && ['+', '=', '-', '0'].includes(e.key)) {
       e.preventDefault();
-      const cur = Number(S.settings.zoom) || 1;
-      let z = 1;
-      if (e.key === '-') z = [...ZOOM_STEPS].reverse().find((v) => v < cur - 0.001) ?? ZOOM_STEPS[0];
-      else if (e.key !== '0') z = ZOOM_STEPS.find((v) => v > cur + 0.001) ?? ZOOM_STEPS[ZOOM_STEPS.length - 1];
-      saveSettings({ zoom: z });
-      toast(`Ansichtsgröße ${Math.round(z * 100)} %`, { icon: 'search', ms: 1500 });
+      const zoom = keyboardZoom(S.settings.zoom, e.key);
+      saveSettings({ zoom }).catch(errToast);
+      toast(`Ansichtsgröße ${zoomPercent(zoom)} %`, { icon: 'search', ms: 1500 });
       return;
     }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b' && !typing) { e.preventDefault(); toggleSidebar(); return; }

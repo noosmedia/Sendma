@@ -109,8 +109,19 @@ def on_screen(x, y, w, h):
 
 
 # Mindestgröße: darunter wird die Oberfläche gequetscht (Knopfleiste im Lesebereich bricht um).
-# Gemessen bei 100 % Ansichtsgröße: 1400 × 760; sie wächst und schrumpft mit der Ansichtsgröße.
+# Maße bei WebKit-Faktor 1. Sendmas 100 % entsprechen Faktor 0,9 (1260 × 684).
 MIN_W, MIN_H = 1400, 760
+
+
+def window_zoom(settings):
+    """WebKit-Faktor vom Server, auch beim Start ohne Verbindung wie in zoom.js."""
+    try:
+        zoom = float(settings.get("zoom"))
+        if 0.5 <= zoom <= 2:
+            return zoom
+    except (TypeError, ValueError):
+        pass
+    return 0.9
 
 
 def min_size(zoom):
@@ -159,10 +170,7 @@ def main():
     def build_window():
         st = load_state()
         win = Gtk.ApplicationWindow(application=app, title="Sendma")
-        try:
-            zoom0 = float(state["settings"].get("zoom", 1) or 1)
-        except Exception:
-            zoom0 = 1.0
+        zoom0 = window_zoom(state["settings"])
         mw, mh = min_size(zoom0)
         win.set_size_request(mw, mh)
         try:
@@ -209,8 +217,9 @@ def main():
                 if data.get("saveAs"):
                     GLib.idle_add(save_attachment_as, win, view, data["saveAs"])
                     return
-                z = float(data.get("zoom", 1))
-                if 0.5 <= z <= 2:
+                if "zoom" in data:
+                    z = window_zoom(data)
+                    state["settings"]["zoom"] = z
                     view.set_zoom_level(z)
                     win.set_size_request(*min_size(z))
             except Exception:
@@ -219,10 +228,7 @@ def main():
         ucm.connect("script-message-received::sendma", on_msg)
         view = WebKit2.WebView.new_with_user_content_manager(ucm)
         view.set_settings(ws)
-        try:
-            view.set_zoom_level(float(state["settings"].get("zoom", 1) or 1))
-        except Exception:
-            pass
+        view.set_zoom_level(zoom0)
         view.set_background_color(Gdk.RGBA(0.027, 0.024, 0.102, 1))
 
         def open_external(uri):
@@ -317,10 +323,7 @@ def main():
     # Neue E-Mail / Antworten öffnen sich in einem eigenen Desktop-Fenster (frei verschiebbar, auch neben Sendma).
     def open_compose_window(key):
         main_win = state["win"]
-        try:
-            z = float(state["settings"].get("zoom", 1) or 1)
-        except Exception:
-            z = 1.0
+        z = window_zoom(state["settings"])
         geo = load_state().get("compose", {})
         cw = Gtk.ApplicationWindow(application=app, title="Neue E-Mail")
         try:
@@ -479,10 +482,7 @@ def main():
     # Eigene, frei verschiebbare Desktop-Fenster wie das Schreibfenster.
     def open_child_window(kind, path_query, title, geo_key, size, fixed_zoom=None):
         main_win = state["win"]
-        try:
-            z = float(state["settings"].get("zoom", 1) or 1)
-        except Exception:
-            z = 1.0
+        z = window_zoom(state["settings"])
         geo = load_state().get(geo_key, {})
         cw = Gtk.ApplicationWindow(application=app, title=title)
         try:

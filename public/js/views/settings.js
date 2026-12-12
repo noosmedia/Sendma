@@ -1,3 +1,4 @@
+import { ZOOM_PRESETS, zoomFactor, zoomPercent } from '../zoom.js';
 import { themeOptions } from '../appearance.js';
 // Sendma – Einstellungen
 import { $, $$, h, esc, icon, api, toast, errToast, modal, confirmBox, fmtDate } from '../ui.js';
@@ -18,7 +19,11 @@ export function render(container, r) {
   root.innerHTML = `<div class="scroll-page"><div class="page"><div class="page-head"><div><h1 class="grad">Einstellungen</h1><p>Konten, Aussehen und Verhalten von Sendma</p></div></div>
     <div class="settings"><nav class="set-nav">${SECTIONS.map(([k, t, ic]) => `<a href="#/settings/${k}" data-s="${k}">${icon(ic)}${esc(t)}</a>`).join('')}</nav><div id="set-body"></div></div></div></div>`;
   navigate(r);
-  offs = [on('state', () => { if (current === 'accounts') drawAccounts(); }), on('calendar', () => { if (current === 'calendar') drawCalendar(); })];
+  offs = [
+    on('state', () => { if (current === 'accounts') drawAccounts(); }),
+    on('calendar', () => { if (current === 'calendar') drawCalendar(); }),
+    on('settings', () => { if (current === 'look') updateZoomButtons(); }),
+  ];
 }
 export function destroy() { offs.forEach((f) => f()); offs = []; }
 
@@ -230,6 +235,13 @@ async function drawCalendar() {
 }
 
 // ---------- Darstellung ----------
+function updateZoomButtons() {
+  const group = $('#zoom-seg');
+  const currentPercent = zoomPercent(S.settings.zoom);
+  const values = [...new Set([...ZOOM_PRESETS, currentPercent])].sort((a, b) => a - b);
+  group.innerHTML = values.map((n) => `<button data-z="${n}" aria-pressed="${n === currentPercent}" class="${n === currentPercent ? 'on' : ''}">${n} %</button>`).join('');
+}
+
 function drawLook() {
   const s = S.settings;
   const body = $('#set-body');
@@ -240,14 +252,18 @@ function drawLook() {
       ['columns', 'Spalten', 'grid-template-columns:1fr 1.6fr'], ['bottom', 'Lesebereich unten', 'grid-template-rows:1fr 1.4fr'], ['list', 'Nur Liste', 'grid-template-rows:repeat(4,1fr)'], ['cards', 'Karten', 'grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr']]
       .map(([k, t, g]) => `<div class="layout-card ${s.layout === k ? 'on' : ''}" data-layout="${k}"><div class="pv" style="${g}">${k === 'list' ? '<i></i><i></i><i></i><i></i>' : k === 'cards' ? '<i></i><i></i><i></i><i></i>' : '<i></i><i></i>'}</div>${t}</div>`).join('')}</div>
       <div class="set-row"><div class="lbl"><b>Zeilenabstand</b><span>Kompakt zeigt mehr E-Mails auf einmal</span></div><div class="seg" id="dens-seg"><button data-d="comfortable" class="${s.density !== 'compact' ? 'on' : ''}">Komfortabel</button><button data-d="compact" class="${s.density === 'compact' ? 'on' : ''}">Kompakt</button></div></div>
-      <div class="set-row"><div class="lbl"><b>Ansichtsgröße</b><span>Macht alles gleichmäßig größer oder kleiner – wie der Zoom im Browser. Auch mit Strg + Plus / Minus, Strg + 0 = 100 %</span></div><div class="seg" id="zoom-seg">${[0.8, 0.9, 1, 1.1, 1.2].map((v) => `<button data-z="${v}" class="${Math.abs((Number(s.zoom) || 1) - v) < 0.001 ? 'on' : ''}">${Math.round(v * 100)} %</button>`).join('')}${[0.8, 0.9, 1, 1.1, 1.2].some((v) => Math.abs((Number(s.zoom) || 1) - v) < 0.001) ? '' : `<button class="on">${Math.round((Number(s.zoom) || 1) * 100)} %</button>`}</div></div>
+      <div class="set-row"><div class="lbl"><b>Ansichtsgröße</b><span>Mit Strg + Plus oder Minus anpassen. Strg + 0 stellt die Standardgröße von 100 % wieder her.</span></div><div class="seg" id="zoom-seg"></div></div>
       <div class="set-row"><div class="lbl"><b>Vorschautext</b><span>Wie viel Text unter Absender und Betreff steht</span></div><div class="seg" id="prev-seg">${[[0, 'Aus'], [1, '1 Zeile'], [2, '2 Zeilen'], [3, '3 Zeilen']].map(([v, t]) => `<button data-pl="${v}" class="${Number(s.previewLines ?? 1) === v ? 'on' : ''}">${t}</button>`).join('')}</div></div>
       ${toggleRow('showAccountChip', 'Konto-Etikett in der Liste', 'Zeigt bei jeder E-Mail, in welches Postfach sie gehört')}
       ${toggleRow('threads', 'Konversationen gruppieren', 'Antworten und Weiterleitungen zu einem Thema zusammenfassen')}</div>`;
   body.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => { saveSettings({ mode: b.dataset.m }); drawLook(); }));
   body.querySelectorAll('[data-layout]').forEach((c) => (c.onclick = () => { saveSettings({ layout: c.dataset.layout }); drawLook(); toast('Ansicht geändert', { type: 'ok', ms: 1500 }); }));
   body.querySelectorAll('[data-d]').forEach((b) => (b.onclick = () => { saveSettings({ density: b.dataset.d }); drawLook(); }));
-  body.querySelectorAll('[data-z]').forEach((b) => (b.onclick = () => { saveSettings({ zoom: Number(b.dataset.z) }); drawLook(); }));
+  updateZoomButtons();
+  $('#zoom-seg').onclick = (e) => {
+    const button = e.target.closest('[data-z]');
+    if (button && !button.classList.contains('on')) saveSettings({ zoom: zoomFactor(Number(button.dataset.z)) }).catch(errToast);
+  };
   body.querySelectorAll('[data-pl]').forEach((b) => (b.onclick = () => { saveSettings({ previewLines: Number(b.dataset.pl) }); drawLook(); }));
   bindToggles(body);
 }

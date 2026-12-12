@@ -1,4 +1,5 @@
 // Sendma – gemeinsamer Zustand
+import { DEFAULT_ZOOM } from './zoom.js';
 import { api } from './ui.js';
 
 const listeners = new Map();
@@ -30,14 +31,13 @@ export function applyLook() {
   const mode = s.mode === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : (s.mode || 'dark');
   root.dataset.mode = mode;
   root.classList.toggle('no-anim-bg', s.animatedBg === false);
-  applyZoom(Number(s.zoom) || 1);
+  applyZoom(Number(s.zoom) || DEFAULT_ZOOM);
   try {
     localStorage.setItem('sendma.look', JSON.stringify({ theme: s.theme, mode: s.mode, animatedBg: s.animatedBg, collapsed: root.classList.contains('side-collapsed') }));
   } catch {}
 }
 
 // Ansichtsgröße: im Sendma-Fenster über den Zoom von WebKit (wie Strg+/- in Chrome), sonst per CSS
-export const ZOOM_STEPS = [0.7, 0.8, 0.85, 0.9, 0.95, 1, 1.1, 1.2, 1.3, 1.5];
 let lastZoom = null;
 function applyZoom(z) {
   if (z === lastZoom) return;

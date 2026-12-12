@@ -1,6 +1,7 @@
 // Sendma – lokale Datenbank (SQLite, in Node eingebaut) mit Volltextindex (FTS5)
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
+import { DEFAULT_ZOOM } from '../public/js/zoom.js';
 import { DB_FILE } from './paths.js';
 
 export const db = new DatabaseSync(DB_FILE);
@@ -153,9 +154,9 @@ export const DEFAULT_SETTINGS = {
   animatedBg: true,
   layout: 'columns',          // columns | bottom | list | cards
   density: 'comfortable',     // comfortable | compact
-  zoom: 1,
+  zoom: DEFAULT_ZOOM,
   contactsView: 'cards',      // cards | list | az
-  contactsScope: 'mine',      // mine | auto | all                    // Ansichtsgröße (0.7–1.5), wie der Zoom im Browser
+  contactsScope: 'mine',      // mine | auto | all
   previewLines: 1,            // Vorschautext in der Liste: 0 = aus, 1–3 Zeilen
   showAccountChip: true,      // Konto-Etikett in der Liste
   threads: true,              // Konversationen gruppieren
