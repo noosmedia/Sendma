@@ -3,7 +3,7 @@
 // eigener Bereich in der Seitenleiste, eigene Ansichten unter #/p/<id>/…, Einträge im
 // Rechtsklick-Menü der Mail-Liste, Ereignisse vom eigenen Server-Teil.
 import * as ui from './ui.js';
-import { S, on, fire, go, folderById, accountById, foldersOf, folderName, folderIcon } from './store.js';
+import { S, on, fire, go, folderById, accountById, foldersOf, folderName, folderIcon, saveSettings } from './store.js';
 import { openCompose } from './compose.js';
 import { mountIframe } from './reader.js';
 import { highlight as markTerms } from './highlight.js';
@@ -19,7 +19,8 @@ function makeApp(p, highlight) {
     id: p.id,
     version: p.version,
     ui,
-    store: { S, on, fire, go, folderById, accountById, foldersOf, folderName, folderIcon },
+    // saveSettings: Plugins mit eigener E-Mail-Liste nutzen dieselben Listen-Einstellungen wie Sendma
+    store: { S, on, fire, go, folderById, accountById, foldersOf, folderName, folderIcon, saveSettings },
     // Aufruf des eigenen Server-Teils: /api/plugins/<id>/…
     call: (path, opts) => ui.api(`/plugins/${p.id}${path}`, opts),
     url: (path) => `/api/plugins/${p.id}${path}`,
