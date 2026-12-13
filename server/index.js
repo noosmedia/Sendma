@@ -6,13 +6,14 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { db, tx, getSettings, setSettings } from './db.js';
-import { encrypt, ACCESS_TOKEN } from './secrets.js';
+import { encrypt, decrypt, ACCESS_TOKEN } from './secrets.js';
 import { APP_DIR, UPLOAD_DIR, DB_FILE, CACHE_DIR, PORT } from './paths.js';
 import { detect } from './autoconfig.js';
 import { account, accountStatus, stopAccount, syncAll, forMessages, setEmitter, testImap, sanitizeHtml, SPECIAL_NAMES } from './mail.js';
 import { testSmtp, queue, processOutbox, setSendEmitter } from './send.js';
 import * as cal from './calendar.js';
 import { activity, activityMessages, midnight, RECEIVED } from './activity.js';
+import { initPlugins, pluginsReady, stopPlugins, list as pluginList, handle as pluginHandle, clientFile as pluginFile, remove as removePlugin } from './plugins.js';
 
 const PUBLIC = path.join(APP_DIR, 'public');
 const VERSION = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'package.json'), 'utf8')).version;
@@ -658,6 +659,13 @@ async function api(req, res, url) {
   // ----- Einstellungen & Sonstiges -----
   if (p === '/settings' && M === 'GET') return json(res, getSettings());
   if (p === '/settings' && M === 'PUT') { const b = await readJson(req); const s = setSettings(b); if ('trayAutostart' in b) writeAutostart(s.trayAutostart); emit('settings', s); return json(res, s); }
+  // ----- Plugins (siehe plugins.js) -----
+  if (p.startsWith('/plugins')) await pluginsReady();
+  if (p === '/plugins' && M === 'GET') return json(res, pluginList());
+  if ((m = p.match(/^\/plugins\/([a-z0-9-]+)$/)) && M === 'DELETE') { await removePlugin(m[1]); return json(res, { ok: true }); }
+  if ((m = p.match(/^\/plugins\/([a-z0-9-]+)(\/.*)$/))) {
+    return pluginHandle(m[1], req, res, m[2], q, { json: (r, d, c) => json(r, d, c), fail: (r, msg, c) => fail(r, msg, c), send, readJson, readBody });
+  }
   if (p === '/open-external' && M === 'POST') {
     const b = await readJson(req);
     if (/^(https?:|mailto:)/i.test(b.url || '')) openExternal(b.url);
@@ -727,6 +735,12 @@ function serveStatic(req, res, url) {
   let file;
   if (p === '/' || p === '/index.html') file = path.join(PUBLIC, 'index.html');
   else if (p === '/icon.svg') file = path.join(APP_DIR, 'assets', 'sendma-icon.svg');
+  else if (p.startsWith('/plugins/')) {
+    const [, , id, name] = p.split('/');
+    const f = pluginFile(id, name || '');
+    if (!f) return fail(res, 'Nicht gefunden', 404);
+    return fs.readFile(f, (err, data) => (err ? fail(res, 'Nicht gefunden', 404) : send(res, 200, data, MIME[path.extname(f)] || 'application/octet-stream')));
+  }
   else if (p.startsWith('/fonts/')) {
     const [, , fam, name] = p.split('/');
     if (!['inter', 'outfit'].includes(fam)) return fail(res, 'Nicht gefunden', 404);
@@ -775,6 +789,11 @@ server.listen(PORT, '127.0.0.1', () => {
   syncAll();
   processOutbox();
   cal.syncAllCalendars();
+  initPlugins({
+    db, account, encrypt, decrypt, emit, version: VERSION, uploadDir: UPLOAD_DIR,
+    saveToDownloads: (name, data) => { const f = uniquePath(downloadsDir(), name); fs.writeFileSync(f, data); return f; },
+    openFile: (name, data) => { const dir = path.join(CACHE_DIR, 'open'); fs.mkdirSync(dir, { recursive: true }); const f = uniquePath(dir, name); fs.writeFileSync(f, data); openExternal(f); return f; },
+  }).catch((e) => console.error('Plugins', e.message));
 });
 server.on('error', (e) => { console.error('Server-Fehler', e.message); process.exit(1); });
 
@@ -804,6 +823,9 @@ setInterval(() => {
   }
 }, 3600000);
 
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { try { db.close(); } catch {} process.exit(0); });
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => {
+  // Plugins kurz Gelegenheit geben, sauber zu beenden
+  Promise.race([stopPlugins(), new Promise((r) => setTimeout(r, 3000))]).finally(() => { try { db.close(); } catch {} process.exit(0); });
+});
 process.on('unhandledRejection', (e) => console.error('unhandledRejection', e?.message || e));
 process.on('uncaughtException', (e) => console.error('uncaughtException', e?.message || e));

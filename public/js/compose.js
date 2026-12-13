@@ -77,7 +77,10 @@ function buildFrom(opts) {
     d.subject = prefix('WG', m.subject);
     const hd = `<p>---------- Weitergeleitete Nachricht ----------<br>Von: ${esc(m.from_name ? `${m.from_name} <${m.from_addr}>` : m.from_addr)}<br>Datum: ${esc(fmtDate(m.date, true))}<br>Betreff: ${esc(m.subject)}<br>An: ${esc((m.to || []).map((a) => a.address).join(', '))}</p>`;
     d.html = `<p><br></p>${sig ? '<p><br></p>' + sig : ''}<p><br></p>${hd}<blockquote type="cite">${quoteBody(m)}</blockquote>`;
-    d.attachments = (m.attachments || []).filter((a) => !a.inline).map((a) => ({ messageId: m.id, part: a.part, filename: a.filename, type: a.type, size: a.size }));
+    // Anhänge aus Sendma-Nachrichten oder schon hochgeladene (z. B. von einem Plugin aus einem Archiv)
+    d.attachments = (m.attachments || []).filter((a) => !a.inline).map((a) => (a.uploadId
+      ? { uploadId: a.uploadId, filename: a.filename, type: a.type, size: a.size }
+      : { messageId: m.id, part: a.part, filename: a.filename, type: a.type, size: a.size }));
   }
   return d;
 }

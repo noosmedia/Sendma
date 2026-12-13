@@ -10,10 +10,11 @@ import * as contacts from './views/contacts.js';
 import * as settings from './views/settings.js';
 import * as boxes from './views/boxes.js';
 import * as calendar from './views/calendar.js';
-import { openCompose, IS_COMPOSE_WIN, startComposeWindow, fromCompose } from './compose.js';
+import { openCompose, IS_COMPOSE_WIN, startComposeWindow, fromCompose, composeOpen } from './compose.js';
 import { IS_VIEW_WIN, startViewWindow, IS_MAIL_WIN, startMailWindow } from './reader.js';
 import { initSearch, setSearchText, showSearchHelp } from './search.js';
 import { initControls } from './controls.js';
+import { loadPlugins, pluginView, pluginEvent } from './plugins.js';
 
 const view = $('#view');
 let current = null; // { mod, key }
@@ -34,21 +35,23 @@ export function parseRoute() {
   if (parts[0] === 'contacts') return { name: 'contacts' };
   if (parts[0] === 'calendar') return { name: 'calendar' };
   if (parts[0] === 'settings') return { name: 'settings', section: parts[1] || 'accounts' };
+  if (parts[0] === 'p' && parts[1]) return { name: 'plugin', plugin: parts[1], path: parts.slice(2), params };
   return { name: 'overview' };
 }
 
 function route() {
   let r = parseRoute();
-  if (!S.accounts.length && !['settings', 'calendar'].includes(r.name)) r = { name: 'welcome' };
+  if (!S.accounts.length && !['settings', 'calendar', 'plugin'].includes(r.name)) r = { name: 'welcome' };
   const mods = { overview, mail, contacts, settings, boxes, calendar, welcome: overview };
-  const mod = mods[r.name];
+  const mod = r.name === 'plugin' ? pluginView(r.plugin) || MISSING_PLUGIN : mods[r.name];
+  const name = r.name === 'plugin' ? `plugin:${r.plugin}` : r.name;
   if (r.name !== 'mail' || r.view !== 'search') setSearchText('');
-  if (current && current.mod === mod && mod.navigate && current.name === r.name) {
+  if (current && current.mod === mod && mod.navigate && current.name === name) {
     mod.navigate(r);
   } else {
     current?.mod.destroy?.();
     view.innerHTML = '';
-    current = { mod, name: r.name };
+    current = { mod, name };
     document.title = 'Sendma';
     if (r.name === 'welcome') overview.renderWelcome(view);
     else mod.render(view, r);
@@ -56,6 +59,11 @@ function route() {
   highlightNav(r);
 }
 addEventListener('hashchange', route);
+
+// Adresse eines Plugins, das (noch) nicht installiert ist
+const MISSING_PLUGIN = {
+  render(el) { el.innerHTML = `<div class="empty"><div class="big">${icon('puzzle')}</div><h3>Nicht verfügbar</h3><p>Dieses Plugin ist in Sendma nicht installiert.</p></div>`; },
+};
 on('reroute', route);
 
 function highlightNav(r) {
@@ -66,6 +74,7 @@ function highlightNav(r) {
   else if (r.name === 'mail' && r.view !== 'search') sel = `[data-nav="${r.view}"]`;
   else if (r.name === 'boxes') sel = `[data-nav="${r.box}"]`;
   else if (r.name === 'contacts' || r.name === 'settings' || r.name === 'calendar') sel = `[data-nav="${r.name}"]`;
+  else if (r.name === 'plugin') sel = `[data-nav="${CSS.escape(`p:${[r.plugin, ...r.path].join('/')}`)}"]`;
   if (sel) $$(sel).forEach((a) => a.classList.add('active'));
 }
 
@@ -257,6 +266,12 @@ function initEvents() {
     if (d.status === 'fehler') toast('Senden fehlgeschlagen', { type: 'err', sub: d.error, ms: 10000, action: () => go('#/outbox'), actionLabel: 'Postausgang' });
   });
   es.addEventListener('calendar', () => fire('calendar'));
+  es.addEventListener('plugin', (e) => pluginEvent(JSON.parse(e.data)));
+  // Plugin installiert, aktualisiert oder entfernt: Oberfläche neu laden (offenes Schreibfenster nicht verlieren)
+  es.addEventListener('plugins', () => {
+    if (!composeOpen()) { location.reload(); return; }
+    toast('Ein Plugin wurde installiert oder geändert', { icon: 'puzzle', ms: 0, action: () => location.reload(), actionLabel: 'Neu laden' });
+  });
   es.addEventListener('reminder', (e) => {
     const d = JSON.parse(e.data);
     if (S.settings.notifySound !== false) chime();
@@ -384,6 +399,7 @@ async function init() {
   on('settings', updateModeIcon);
   matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (S.settings.mode === 'system') applyLook(); });
   updateModeIcon();
+  await loadPlugins(() => highlightNav(parseRoute()));
   // Links mit target=_blank (z. B. im Chrome-Ersatzfenster) im normalen Browser öffnen
   route();
 }

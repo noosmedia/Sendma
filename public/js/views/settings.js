@@ -8,7 +8,7 @@ import { openCaldavDialog, openGoogleDialog, editCalendar } from './calendar.js'
 let root, offs = [];
 const SECTIONS = [
   ['accounts', 'Konten', 'globe'], ['calendar', 'Kalender', 'calendar'], ['look', 'Darstellung', 'palette'], ['reading', 'Lesen & Schreiben', 'mailOpen'],
-  ['notify', 'Abruf & Hinweise', 'bell'], ['templates', 'Vorlagen', 'template'], ['rules', 'Regeln', 'wand'], ['keys', 'Tastenkürzel', 'keyboard'], ['about', 'Über Sendma', 'info'],
+  ['notify', 'Abruf & Hinweise', 'bell'], ['templates', 'Vorlagen', 'template'], ['rules', 'Regeln', 'wand'], ['plugins', 'Plugins', 'puzzle'], ['keys', 'Tastenkürzel', 'keyboard'], ['about', 'Über Sendma', 'info'],
 ];
 const SEC = [[1, 'SSL/TLS'], [0, 'STARTTLS'], [2, 'Keine (unsicher)']];
 
@@ -34,7 +34,7 @@ export function navigate(r) {
   const body = $('#set-body');
   body.innerHTML = '';
   body.className = 'set-section page';
-  ({ accounts: drawAccounts, calendar: drawCalendar, look: drawLook, reading: drawReading, notify: drawNotify, templates: drawTemplates, rules: drawRules, keys: drawKeys, about: drawAbout }[r.section] || drawAccounts)();
+  ({ accounts: drawAccounts, calendar: drawCalendar, look: drawLook, reading: drawReading, notify: drawNotify, templates: drawTemplates, rules: drawRules, plugins: drawPlugins, keys: drawKeys, about: drawAbout }[r.section] || drawAccounts)();
 }
 
 function toggleRow(key, title, sub) {
@@ -382,6 +382,25 @@ function drawKeys() {
     ['Strg+F', 'In der E-Mail suchen'], ['Enter / F3', 'Nächste Fundstelle'], ['Umschalt+Enter', 'Vorherige Fundstelle'], ['Strg+Enter', 'Senden (im Schreibfenster)'], ['Strg+S', 'Entwurf speichern'],
     ['G dann I', 'Posteingang'], ['G dann U', 'Ungelesen'], ['G dann S', 'Markiert'], ['G dann T', 'Gesendet'], ['G dann D', 'Entwürfe'], ['G dann O', 'Übersicht'], ['G dann K', 'Kontakte'], ['G dann C', 'Kalender'], ['N (im Kalender)', 'Neuer Termin'], ['M / W / D / L (im Kalender)', 'Monat / Woche / Tag / Liste'], ['Strg+B', 'Seitenleiste ein/aus'], ['F11', 'Vollbild'], ['F5', 'Neu laden'], ['?', 'Diese Hilfe']];
   $('#set-body').innerHTML = `<div class="card"><h3>${icon('keyboard')}Tastenkürzel</h3><div class="kbd-grid">${keys.map(([k, t]) => `<div><span>${esc(t)}</span><kbd>${esc(k)}</kbd></div>`).join('')}</div></div>`;
+}
+
+// ---------- Plugins ----------
+async function drawPlugins() {
+  const body = $('#set-body'); if (!body || current !== 'plugins') return;
+  let list = [];
+  try { list = await api('/plugins'); } catch (e) { errToast(e); }
+  if (current !== 'plugins') return;
+  body.innerHTML = `<div class="card"><h3>${icon('puzzle')}Plugins<span class="muted">${list.length} installiert</span></h3>
+    <div id="plg-list">${list.map((p) => `<div class="set-row"><div class="lbl"><b>${esc(p.name)}${p.version ? ` <span class="muted small">Version ${esc(p.version)}</span>` : ''}</b><span>${esc(p.description)}</span>${p.error ? `<div class="err">Konnte nicht geladen werden: ${esc(p.error)}</div>` : ''}</div>
+      <button class="btn sm danger" data-rm="${esc(p.id)}">${icon('trash')}Entfernen</button></div>`).join('') || '<p class="muted">Kein Plugin installiert. Sendma funktioniert ohne Plugins vollständig.</p>'}</div></div>
+    <div class="note">${icon('info', 'icon-sm')} Plugins erweitern Sendma, zum Beispiel um das Archiv von MailVault. Installiert werden sie vom jeweiligen Programm (bei MailVault unter Verwaltung → Mailprogramme). Sie liegen in <code>~/.config/sendma/plugins</code>.</div>`;
+  body.querySelector('#plg-list').onclick = async (e) => {
+    const b = e.target.closest('[data-rm]'); if (!b) return;
+    const p = list.find((x) => x.id === b.dataset.rm);
+    if (!(await confirmBox(`${p.name} entfernen?`, `Das Plugin „${p.name}“ und seine Einstellungen werden aus Sendma entfernt. Daten des Programms selbst (z. B. das Archiv von MailVault) bleiben erhalten.`, { ok: 'Entfernen', danger: true }))) return;
+    try { await api(`/plugins/${encodeURIComponent(p.id)}`, { method: 'DELETE' }); toast(`${p.name} entfernt`, { type: 'ok' }); }
+    catch (err) { errToast(err); }
+  };
 }
 
 function drawAbout() {

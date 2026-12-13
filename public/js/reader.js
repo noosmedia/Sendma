@@ -104,7 +104,7 @@ function buildSrcdoc(m, allowRemote) {
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="referrer" content="no-referrer"><base target="_blank"><style>${IFRAME_CSS}${themeCss()}</style></head><body>${m.html}</body></html>`;
 }
 
-function mountIframe(card, m, allowRemote) {
+export function mountIframe(card, m, allowRemote) {
   const ifr = card.querySelector('iframe');
   if (!ifr) return Promise.resolve();
   return new Promise((resolve) => {

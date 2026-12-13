@@ -78,7 +78,10 @@ const P = {
   copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   clipboard: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
   move: '<path d="M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1"/><path d="M2 13h10m-3-3 3 3-3 3"/>',
+  puzzle: '<path d="M10 3h4v2a2 2 0 1 0 4 0V3h2a1 1 0 0 1 1 1v5h-2a2 2 0 1 0 0 4h2v7a1 1 0 0 1-1 1h-6v-2a2 2 0 1 0-4 0v2H4a1 1 0 0 1-1-1v-7h2a2 2 0 1 0 0-4H3V4a1 1 0 0 1 1-1h6Z"/>',
 };
+// Plugins können eigene Symbole ergänzen (vorhandene werden nicht überschrieben)
+export function registerIcon(name, svg) { if (!P[name]) P[name] = svg; }
 
 export function icon(name, cls = '') {
   return `<i data-icon="${name}" class="${cls}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[name] || P.mail}</svg></i>`;

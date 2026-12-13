@@ -5,6 +5,13 @@ import { showMessage, emptyReader, readerKey, snoozeMenu, moveMenu, readerCtx, o
 import { hitToHtml } from '../highlight.js';
 import { openCompose } from '../compose.js';
 import { openContactDialog } from './contacts.js';
+import { messageActionItems } from '../plugins.js';
+
+// Einträge installierter Plugins (z. B. „In MailVault archivieren“), mit Trennlinie davor
+function pluginItems(ids, m) {
+  const items = messageActionItems({ ids, message: m });
+  return items.length ? ['-', ...items] : [];
+}
 
 let root, st, offs = [];
 const PAGE = 80;
@@ -401,6 +408,7 @@ function bind() {
       { label: 'Archivieren', icon: 'archive', action: () => quick('archive', ids) },
       { label: m.folder_special === 'junk' ? 'Kein Spam' : 'Spam', icon: 'spam', action: () => quick(m.folder_special === 'junk' ? 'notspam' : 'spam', ids) },
       { label: 'Löschen', icon: 'trash', danger: true, action: () => quick('delete', ids) },
+      ...pluginItems(ids, m),
       ids.length === 1 && '-',
       ids.length === 1 && { label: `Alle von ${m.from_name || m.from_addr}`, icon: 'search', action: () => go(`#/search?q=${encodeURIComponent('von:' + m.from_addr)}`) },
       ids.length === 1 && m.from_addr && { label: 'Absender als Kontakt speichern …', icon: 'users', action: () => openContactDialog(m.from_addr, m.from_name) },
