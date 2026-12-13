@@ -283,6 +283,7 @@ function state() {
 
 // Autostart-Eintrag: Sendma beim Anmelden im Hintergrund (nur Symbol neben der Uhr)
 function writeAutostart(on) {
+  if (process.platform === 'win32') return; // Windows: das Sendma-Fenster trägt den Autostart selbst ein
   const f = path.join(os.homedir(), '.config', 'autostart', 'sendma-tray.desktop');
   try {
     if (on) {
@@ -307,6 +308,8 @@ function sessionEnv() {
   return env;
 }
 function openExternal(target) {
+  // Windows: Explorer öffnet Dateien mit dem zugeordneten Programm und Adressen im Browser
+  if (process.platform === 'win32') { const w = spawn('explorer.exe', [target], { stdio: 'ignore', detached: true }); w.on('error', () => {}); w.unref(); return; }
   const p = spawn('systemd-run', ['--user', '--scope', '--collect', '--quiet', 'xdg-open', target], { stdio: 'ignore', detached: true, env: sessionEnv() });
   p.on('error', () => { const q = spawn('xdg-open', [target], { stdio: 'ignore', detached: true, env: sessionEnv() }); q.on('error', () => {}); q.unref(); });
   p.unref();

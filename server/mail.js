@@ -91,6 +91,8 @@ function upsertContact(name, email, field, date) {
 }
 
 function notifyDesktop(title, body) {
+  // Windows: das Sendma-Fenster zeigt den Hinweis (kein notify-send)
+  if (process.platform === 'win32') { emit('desktopNotify', { title, body }); return; }
   try {
     const icon = path.join(APP_DIR, 'assets', 'sendma-icon.svg');
     const p = spawn('notify-send', ['-a', 'Sendma', '-i', icon, title, body], { stdio: 'ignore', detached: true });

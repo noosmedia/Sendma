@@ -1,0 +1,72 @@
+{
+  "name": "sendma-desktop",
+  "productName": "Sendma",
+  "version": "1.0.0",
+  "description": "Sendma – E-Mail-Programm (Windows-Fenster)",
+  "author": "noosmedia",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis --publish never"
+  },
+  "build": {
+    "appId": "de.noosmedia.sendma",
+    "productName": "Sendma",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "build/icon.png",
+      "build/tray.png",
+      "build/tray-unread.png"
+    ],
+    "extraResources": [
+      {
+        "from": "../server",
+        "to": "sendma/server"
+      },
+      {
+        "from": "../public",
+        "to": "sendma/public"
+      },
+      {
+        "from": "../assets",
+        "to": "sendma/assets"
+      },
+      {
+        "from": "../node_modules",
+        "to": "sendma/node_modules"
+      },
+      {
+        "from": "../package.json",
+        "to": "sendma/package.json"
+      },
+      {
+        "from": "node",
+        "to": "sendma/node"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Sendma",
+      "installerLanguages": [
+        "de_DE"
+      ],
+      "language": "1031",
+      "artifactName": "Sendma-Setup-${version}.exe"
+    }
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  }
+}

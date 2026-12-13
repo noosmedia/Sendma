@@ -1,0 +1,99 @@
+name: Programmdateien bauen
+
+# Baut Sendma für Windows (Setup-.exe) und Linux (.deb).
+# Bei einem Versions-Tag (v1.0.0 …) werden beide Dateien als Release im Repo abgelegt.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: Windows (.exe)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Abhängigkeiten von Sendma
+        run: npm ci --omit=dev
+      - name: Node für Sendma beilegen
+        shell: bash
+        run: mkdir -p desktop/node && cp "$(node -p process.execPath)" desktop/node/node.exe
+      - name: Electron und electron-builder
+        working-directory: desktop
+        run: npm ci
+      - name: Setup-Datei bauen
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --win nsis --publish never
+      - name: Starttest (Server starten, Oberfläche laden)
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $cfg = Join-Path $env:RUNNER_TEMP 'sendma-cfg'
+          $env:SENDMA_CONFIG = $cfg
+          $env:SENDMA_CACHE = Join-Path $env:RUNNER_TEMP 'sendma-cache'
+          $env:SENDMA_PORT = '19877'
+          $env:SENDMA_SMOKE_OUT = Join-Path $env:RUNNER_TEMP 'smoke.json'
+          $p = Start-Process -FilePath 'desktop\dist\win-unpacked\Sendma.exe' -ArgumentList '--smoke' -PassThru -Wait
+          Get-Content $env:SENDMA_SMOKE_OUT
+          Get-Content (Join-Path $env:SENDMA_CACHE 'server.log') -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "Starttest fehlgeschlagen ($($p.ExitCode))" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sendma-windows
+          path: desktop/dist/Sendma-Setup-*.exe
+          if-no-files-found: error
+
+  linux:
+    name: Linux (.deb)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Abhängigkeiten von Sendma
+        run: npm ci --omit=dev
+      - name: Tests
+        run: node --test
+      - name: Paket bauen
+        run: bash packaging/build-deb.sh dist
+      - name: Starttest (Paket installieren, Server starten)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ./dist/sendma_*_amd64.deb
+          export SENDMA_CONFIG="$RUNNER_TEMP/cfg" SENDMA_CACHE="$RUNNER_TEMP/cache" SENDMA_PORT=19878
+          /opt/sendma/node/bin/node /opt/sendma/server/index.js > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 50); do curl -fs http://127.0.0.1:19878/api/ping && break; sleep 0.2; done
+          curl -fs http://127.0.0.1:19878/api/ping
+          python3 -c "import gi; gi.require_version('Gtk','3.0'); gi.require_version('WebKit2','4.1'); from gi.repository import Gtk, WebKit2; print('GTK + WebKit vorhanden')"
+          test -x /usr/bin/sendma
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sendma-linux
+          path: dist/sendma_*_amd64.deb
+          if-no-files-found: error
+
+  release:
+    name: Release anlegen
+    needs: [windows, linux]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Release mit beiden Dateien
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --title "Sendma $GITHUB_REF_NAME" \
+            --notes "Windows: Sendma-Setup-….exe ausführen. Linux (Debian, Ubuntu, Mint): sudo apt install ./sendma_…_amd64.deb"

@@ -13,7 +13,7 @@ PORT="${SENDMA_PORT:-7796}"
 URL="http://127.0.0.1:${PORT}"
 server_ok() { curl -fs -m 2 "${URL}/api/ping" >/dev/null 2>&1; }
 if ! server_ok; then
-  systemctl --user start sendma.service 2>/dev/null || (cd "$DIR" && nohup node server/index.js >>"${HOME}/.cache/sendma/server.log" 2>&1 &)
+  systemctl --user start sendma.service 2>/dev/null || (cd "$DIR" && NODE="$DIR/node/bin/node"; [ -x "$NODE" ] || NODE=node; nohup "$NODE" server/index.js >>"${HOME}/.cache/sendma/server.log" 2>&1 &)
   for _ in $(seq 1 75); do server_ok && break; sleep 0.2; done
 fi
 TOKEN="$(cat "${HOME}/.config/sendma/token" 2>/dev/null)"

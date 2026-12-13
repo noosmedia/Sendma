@@ -68,7 +68,10 @@ def ensure_server():
         subprocess.run(["systemctl", "--user", "start", "sendma.service"], capture_output=True)
     else:
         os.makedirs(os.path.dirname(LOG), exist_ok=True)
-        node = subprocess.run(["bash", "-lc", "command -v node"], capture_output=True, text=True).stdout.strip() or os.path.expanduser("~/.local/bin/node")
+        # Paket (.deb): mitgeliefertes Node unter <Programmordner>/node/bin/node
+        node = os.path.join(DIR, "node", "bin", "node")
+        if not os.access(node, os.X_OK):
+            node = subprocess.run(["bash", "-lc", "command -v node"], capture_output=True, text=True).stdout.strip() or os.path.expanduser("~/.local/bin/node")
         subprocess.Popen([node, os.path.join(DIR, "server", "index.js")], cwd=DIR, stdout=open(LOG, "a"), stderr=subprocess.STDOUT, start_new_session=True)
     for _ in range(75):
         if server_ok():
