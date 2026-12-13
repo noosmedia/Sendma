@@ -24,6 +24,10 @@ jobs:
       - name: Node für Sendma beilegen
         shell: bash
         run: mkdir -p desktop/node && cp "$(node -p process.execPath)" desktop/node/node.exe
+      # assets/icon.svg ist im Repo eine Verknüpfung, die Windows beim Auschecken nicht anlegt
+      - name: Logo als echte Datei
+        shell: bash
+        run: rm -f assets/icon.svg && cp assets/sendma-icon.svg assets/icon.svg
       - name: Electron und electron-builder
         working-directory: desktop
         run: npm ci
