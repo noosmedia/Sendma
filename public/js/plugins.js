@@ -6,6 +6,7 @@ import * as ui from './ui.js';
 import { S, on, fire, go, folderById, accountById, foldersOf, folderName, folderIcon } from './store.js';
 import { openCompose } from './compose.js';
 import { mountIframe } from './reader.js';
+import { highlight as markTerms } from './highlight.js';
 
 const views = new Map(); // id → { render, navigate, destroy, onKey }
 const sidebars = new Map(); // id → render(el)
@@ -25,6 +26,8 @@ function makeApp(p, highlight) {
     openCompose,
     // E-Mail-Inhalt so anzeigen wie Sendma selbst (geschützter Rahmen, Links, Kontextmenü)
     mountMailFrame: (card, html, allowRemote) => mountIframe(card, { html }, allowRemote),
+    // Suchwörter farbig markieren wie bei der eigenen Suche (auch im Mail-Rahmen, nach dem Laden)
+    markTerms: (root, terms) => markTerms(root, terms),
     registerIcon: ui.registerIcon,
     registerView: (mod) => views.set(p.id, mod),
     addSidebar: (render) => { sidebars.set(p.id, render); renderPluginSidebar(); },
