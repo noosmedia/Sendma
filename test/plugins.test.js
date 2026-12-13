@@ -67,7 +67,7 @@ test('Plugins: laden, Anfragen weiterreichen, aktualisieren, defekte überspring
     assert.equal(out.v, '2');
     assert.ok(events.some(([t]) => t === 'plugins'), 'Oberfläche wird über die Änderung informiert');
 
-    // von außen gelöscht (z. B. durch MailVault)
+    // von außen gelöscht
     fs.rmSync(path.join(P.PLUGIN_DIR, 'kaputt'), { recursive: true });
     await P.rescan();
     assert.deepEqual(P.list().map((p) => p.id), ['demo']);
@@ -79,6 +79,30 @@ test('Plugins: laden, Anfragen weiterreichen, aktualisieren, defekte überspring
     assert.ok(!fs.existsSync(path.join(cfg, 'plugin-data', 'demo')));
     assert.deepEqual(P.list(), []);
     await assert.rejects(P.remove('../x'));
+
+    // Plugin-Datei hinzufügen (Einstellungen → Plugins → „Plugin hinzufügen …“)
+    const b64 = (t) => Buffer.from(t).toString('base64');
+    const pkg = (id, v, files) => Buffer.from(JSON.stringify({ format: 'sendma-plugin', formatVersion: 1, id, files }));
+    const files = (v) => ({ 'plugin.json': b64(JSON.stringify({ id: 'datei', name: 'Datei', version: v, server: 'server.mjs', client: 'client.js' })), 'server.mjs': b64(code(v)), 'client.js': b64('export function activate() {}'), 'setup.json': b64('{"x":1}') });
+    events.length = 0;
+    const r1 = await P.install(pkg('datei', '1', files('1')));
+    assert.deepEqual(r1, { ok: true, id: 'datei', name: 'Datei', version: '1', error: null });
+    assert.ok(globalThis.plgLog.includes('an 1 datei ' + path.join(cfg, 'plugin-data', 'datei')));
+    assert.ok(fs.existsSync(path.join(P.PLUGIN_DIR, 'datei', 'setup.json')));
+    assert.ok(events.some(([t]) => t === 'plugins'), 'Oberfläche lädt neu');
+    fs.writeFileSync(path.join(cfg, 'plugin-data', 'datei', 'config.json'), '{}');
+    const r2 = await P.install(pkg('datei', '2', files('2')));
+    assert.equal(r2.version, '2');
+    assert.ok(fs.existsSync(path.join(cfg, 'plugin-data', 'datei', 'config.json')), 'Daten bleiben beim Ersetzen erhalten');
+    await P.handle('datei', {}, {}, '/', new URLSearchParams(), h);
+    assert.equal(out.v, '2');
+    assert.deepEqual(fs.readdirSync(P.PLUGIN_DIR).filter((n) => n.startsWith('.neu-')), [], 'kein halbfertiger Ordner übrig');
+    await assert.rejects(P.install(Buffer.from('kein json')), /keine Plugin-Datei/);
+    await assert.rejects(P.install(pkg('../x', '1', files('1'))), /ungültige Kennung/);
+    await assert.rejects(P.install(pkg('datei', '3', { ...files('3'), '../boese.js': b64('x') })), /Ungültiger Dateiname/);
+    await assert.rejects(P.install(pkg('anders', '1', files('1'))), /passt nicht/);
+    assert.equal(P.list().find((p) => p.id === 'datei').version, '2', 'fehlerhafte Datei lässt das vorhandene Plugin unverändert');
+    await P.remove('datei');
   } finally {
     await P.stopPlugins();
   }

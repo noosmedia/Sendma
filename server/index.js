@@ -13,7 +13,7 @@ import { account, accountStatus, stopAccount, syncAll, forMessages, setEmitter, 
 import { testSmtp, queue, processOutbox, setSendEmitter } from './send.js';
 import * as cal from './calendar.js';
 import { activity, activityMessages, midnight, RECEIVED } from './activity.js';
-import { initPlugins, pluginsReady, stopPlugins, list as pluginList, handle as pluginHandle, clientFile as pluginFile, remove as removePlugin } from './plugins.js';
+import { initPlugins, pluginsReady, stopPlugins, list as pluginList, handle as pluginHandle, clientFile as pluginFile, remove as removePlugin, install as installPlugin } from './plugins.js';
 
 const PUBLIC = path.join(APP_DIR, 'public');
 const VERSION = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'package.json'), 'utf8')).version;
@@ -662,6 +662,7 @@ async function api(req, res, url) {
   // ----- Plugins (siehe plugins.js) -----
   if (p.startsWith('/plugins')) await pluginsReady();
   if (p === '/plugins' && M === 'GET') return json(res, pluginList());
+  if (p === '/plugins' && M === 'POST') return json(res, await installPlugin(await readBody(req, 50 * 1024 * 1024)));
   if ((m = p.match(/^\/plugins\/([a-z0-9-]+)$/)) && M === 'DELETE') { await removePlugin(m[1]); return json(res, { ok: true }); }
   if ((m = p.match(/^\/plugins\/([a-z0-9-]+)(\/.*)$/))) {
     return pluginHandle(m[1], req, res, m[2], q, { json: (r, d, c) => json(r, d, c), fail: (r, msg, c) => fail(r, msg, c), send, readJson, readBody });
@@ -790,7 +791,9 @@ server.listen(PORT, '127.0.0.1', () => {
   processOutbox();
   cal.syncAllCalendars();
   initPlugins({
-    db, account, encrypt, decrypt, emit, version: VERSION, uploadDir: UPLOAD_DIR,
+    db, encrypt, decrypt, emit, version: VERSION, uploadDir: UPLOAD_DIR,
+    // Plugins dürfen Nachrichtenteile lesen und Nachrichten in einen Ordner legen – nicht mehr
+    account: (id) => { const a = account(id); return { partBuffer: (mid, part) => a.partBuffer(mid, part), appendToFolder: (fid, raw, flags) => a.appendToFolder(fid, raw, flags) }; },
     saveToDownloads: (name, data) => { const f = uniquePath(downloadsDir(), name); fs.writeFileSync(f, data); return f; },
     openFile: (name, data) => { const dir = path.join(CACHE_DIR, 'open'); fs.mkdirSync(dir, { recursive: true }); const f = uniquePath(dir, name); fs.writeFileSync(f, data); openExternal(f); return f; },
   }).catch((e) => console.error('Plugins', e.message));

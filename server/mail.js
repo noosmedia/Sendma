@@ -674,19 +674,6 @@ class AccountSync {
     this.syncFolder(f.id).then(() => this.loadBodies()).catch(() => {});
   }
 
-  // Endgültig auf dem Server löschen, ohne Papierkorb (nur für Nachrichten, die nachweislich archiviert sind)
-  async purge(ids) {
-    const c = await this.getClient();
-    for (const [fid, g] of this.groupByFolder(ids)) {
-      const lock = await c.getMailboxLock(g.path);
-      try { await c.messageDelete(g.rows.map((r) => r.uid).join(','), { uid: true }); }
-      finally { lock.release(); }
-      this.dropLocal(g.rows);
-      this.updateCounts(fid);
-    }
-    emit('changed', { accountId: this.id });
-  }
-
   async findByMsgId(msgid) {
     return db.prepare('SELECT id FROM messages WHERE account_id = ? AND msgid = ?').all(this.id, cleanId(msgid)).map((r) => r.id);
   }

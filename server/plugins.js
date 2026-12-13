@@ -1,8 +1,9 @@
 // Sendma – Plugins
 // Ein Plugin ist ein Ordner in ~/.config/sendma/plugins/<id> mit plugin.json und optional
 // server.mjs (läuft im Sendma-Server), client.js und style.css (laufen in der Oberfläche).
-// Ohne Plugins ist Sendma unverändert. Programme wie MailVault legen ihr Plugin dort ab und
-// entfernen es wieder; Sendma bemerkt das von selbst. Ein fehlerhaftes Plugin wird übersprungen.
+// Ohne Plugins ist Sendma unverändert. Plugins fügt der Nutzer selbst hinzu: unter Einstellungen →
+// Plugins wählt er eine Plugin-Datei (z. B. die, die MailVault speichert) und entfernt sie dort auch
+// wieder. Andere Programme schreiben nichts in diesen Ordner. Ein fehlerhaftes Plugin wird übersprungen.
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -35,12 +36,13 @@ function stampOf(dir) {
   return `${st.ino}:${st.mtimeMs}:${st.size}`;
 }
 
-function hostFor(id) {
+function hostFor(id, dir) {
   const dataDir = path.join(PLUGIN_DATA_DIR, id);
   fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   return {
     ...base,
     id,
+    dir,
     dataDir,
     log: (...a) => console.log(new Date().toISOString(), `[Plugin ${id}]`, ...a),
     emit: (type, data) => base.emit('plugin', { id, type, data: data ?? null }),
@@ -61,7 +63,7 @@ async function load(id, dir) {
     if (entry.meta.server) {
       // ?v=… lädt nach einem Update die neue Fassung statt der zwischengespeicherten
       entry.mod = await import(`${pathToFileURL(path.join(dir, entry.meta.server)).href}?v=${encodeURIComponent(entry.stamp)}`);
-      await entry.mod.activate?.(hostFor(id));
+      await entry.mod.activate?.(hostFor(id, dir));
     }
     console.log(`${new Date().toISOString()} Plugin ${entry.meta.name} ${entry.meta.version} geladen`);
   } catch (e) {
@@ -153,4 +155,38 @@ export async function remove(id) {
   fs.rmSync(path.join(PLUGIN_DIR, id), { recursive: true, force: true });
   fs.rmSync(path.join(PLUGIN_DATA_DIR, id), { recursive: true, force: true });
   base?.emit('plugins', { list: list() });
+}
+
+// Plugin-Datei hinzufügen (Einstellungen → Plugins → „Plugin hinzufügen …“). Die Datei ist JSON:
+// { format: 'sendma-plugin', formatVersion: 1, id, files: { Dateiname: base64 } }. Ein schon
+// vorhandenes Plugin mit derselben Kennung wird ersetzt, seine Daten bleiben erhalten.
+export async function install(buf) {
+  let pkg;
+  try { pkg = JSON.parse(buf.toString('utf8')); } catch { throw new Error('Das ist keine Plugin-Datei'); }
+  if (pkg?.format !== 'sendma-plugin' || pkg.formatVersion !== 1 || typeof pkg.files !== 'object' || !pkg.files) throw new Error('Das ist keine Plugin-Datei für Sendma');
+  const id = String(pkg.id || '');
+  if (!ID.test(id)) throw new Error('Die Plugin-Datei hat eine ungültige Kennung');
+  const files = Object.entries(pkg.files);
+  if (!files.some(([n]) => n === 'plugin.json')) throw new Error('In der Plugin-Datei fehlt plugin.json');
+  fs.mkdirSync(PLUGIN_DIR, { recursive: true, mode: 0o700 });
+  const tmp = path.join(PLUGIN_DIR, `.neu-${id}-${process.pid}-${Date.now()}`);
+  fs.mkdirSync(tmp, { mode: 0o700 });
+  try {
+    for (const [name, data] of files) {
+      if (!FILE.test(name) || name.startsWith('.') || typeof data !== 'string') throw new Error(`Ungültiger Dateiname in der Plugin-Datei: ${name}`);
+      fs.writeFileSync(path.join(tmp, name), Buffer.from(data, 'base64'), { mode: 0o600 });
+    }
+    const meta = readMeta(tmp, id);
+    const dir = path.join(PLUGIN_DIR, id);
+    if (scanning) await scanning.catch(() => {});
+    await unload(id);
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.renameSync(tmp, dir);
+    await rescan();
+    if (!started) base?.emit('plugins', { list: list() });
+    const p = loaded.get(id);
+    return { ok: true, id, name: meta.name, version: meta.version, error: p?.error || null };
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 }

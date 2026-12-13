@@ -390,10 +390,22 @@ async function drawPlugins() {
   let list = [];
   try { list = await api('/plugins'); } catch (e) { errToast(e); }
   if (current !== 'plugins') return;
-  body.innerHTML = `<div class="card"><h3>${icon('puzzle')}Plugins<span class="muted">${list.length} installiert</span></h3>
+  body.innerHTML = `<div class="card"><h3>${icon('puzzle')}Plugins<span class="muted">${list.length} installiert</span><button class="btn sm" id="plg-add">${icon('plus')}Plugin hinzufügen …</button><input type="file" id="plg-file" accept=".sendma-plugin" hidden></h3>
     <div id="plg-list">${list.map((p) => `<div class="set-row"><div class="lbl"><b>${esc(p.name)}${p.version ? ` <span class="muted small">Version ${esc(p.version)}</span>` : ''}</b><span>${esc(p.description)}</span>${p.error ? `<div class="err">Konnte nicht geladen werden: ${esc(p.error)}</div>` : ''}</div>
       <button class="btn sm danger" data-rm="${esc(p.id)}">${icon('trash')}Entfernen</button></div>`).join('') || '<p class="muted">Kein Plugin installiert. Sendma funktioniert ohne Plugins vollständig.</p>'}</div></div>
-    <div class="note">${icon('info', 'icon-sm')} Plugins erweitern Sendma, zum Beispiel um das Archiv von MailVault. Installiert werden sie vom jeweiligen Programm (bei MailVault unter Verwaltung → Mailprogramme). Sie liegen in <code>~/.config/sendma/plugins</code>.</div>`;
+    <div class="note">${icon('info', 'icon-sm')} Plugins erweitern Sendma, zum Beispiel um das Archiv von MailVault. Die Plugin-Datei bekommen Sie vom jeweiligen Programm (bei MailVault unter Verwaltung → Mailprogramme → „Add-in-Datei speichern …“) und fügen sie hier hinzu. Danach lädt Sendma kurz neu.</div>`;
+  const file = body.querySelector('#plg-file');
+  body.querySelector('#plg-add').onclick = () => file.click();
+  file.onchange = async () => {
+    const f = file.files[0]; file.value = ''; if (!f) return;
+    try {
+      const r = await fetch('/api/plugins', { method: 'POST', body: f });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || `Fehler ${r.status}`);
+      if (d.error) toast(`${d.name} wurde hinzugefügt, konnte aber nicht geladen werden`, { type: 'err', sub: d.error, ms: 9000 });
+      else toast(`${d.name} hinzugefügt`, { type: 'ok', sub: 'Sendma lädt neu …' });
+    } catch (err) { errToast(err); }
+  };
   body.querySelector('#plg-list').onclick = async (e) => {
     const b = e.target.closest('[data-rm]'); if (!b) return;
     const p = list.find((x) => x.id === b.dataset.rm);
