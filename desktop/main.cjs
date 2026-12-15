@@ -1,4 +1,4 @@
-// Sendma – Programmfenster für Windows (Electron).
+// Sendma – Programmfenster für Windows, macOS und das Linux-AppImage (Electron).
 // Gegenstück zu bin/sendma-app.py (Linux, GTK + WebKit): gleiche Fenster, gleiche Nachrichten der Oberfläche.
 //   Sendma.exe          Fenster öffnen
 //   Sendma.exe --tray   nur das Symbol neben der Uhr (Fenster bei Klick)
@@ -58,7 +58,7 @@ async function ensureServer() {
   try {
     fs.mkdirSync(CACHE, { recursive: true });
     const log = fs.openSync(LOG, 'a');
-    state.server = spawn(node, [path.join(APP_DIR, 'server', 'index.js')], { cwd: APP_DIR, stdio: ['ignore', log, log], windowsHide: true });
+    state.server = spawn(node, [path.join(APP_DIR, 'server', 'index.js')], { cwd: APP_DIR, stdio: ['ignore', log, log], windowsHide: true, env: { ...process.env, SENDMA_DESKTOP: 'electron' } });
     state.server.on('error', () => { state.server = null; });
     state.server.on('exit', () => { state.server = null; });
   } catch { return false; }
@@ -337,8 +337,30 @@ function listenEvents() {
 }
 
 // ---------------------------------------------- Symbol neben der Uhr
+// macOS: Menüleisten-Symbole sind 18 pt hoch
+function trayImage(file) {
+  const img = nativeImage.createFromPath(file);
+  return process.platform === 'darwin' ? img.resize({ width: 18, height: 18 }) : img;
+}
+
+// Autostart: Windows und macOS über Electron, AppImage über ~/.config/autostart
+function setAutostart(on) {
+  if (process.platform === 'win32' || process.platform === 'darwin') {
+    app.setLoginItemSettings({ openAtLogin: on, args: ['--tray'] });
+    return;
+  }
+  if (!process.env.APPIMAGE) return;
+  const f = path.join(os.homedir(), '.config', 'autostart', 'sendma-tray.desktop');
+  try {
+    if (on) {
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, `[Desktop Entry]\nType=Application\nName=Sendma\nComment=E-Mail-Programm im Hintergrund\nExec="${process.env.APPIMAGE}" --tray\nIcon=sendma\nX-GNOME-Autostart-enabled=true\nX-GNOME-Autostart-Delay=15\n`);
+    } else fs.rmSync(f, { force: true });
+  } catch {}
+}
+
 function buildTray() {
-  const tray = new Tray(nativeImage.createFromPath(TRAY_ICON));
+  const tray = new Tray(trayImage(TRAY_ICON));
   tray.setToolTip('Sendma');
   const last = { unread: null, autostart: null, tray: null, status: 'Sendma' };
   const menu = () => Menu.buildFromTemplate([
@@ -363,15 +385,15 @@ function buildTray() {
       if (!on && (!state.main || !state.main.isVisible())) showWindow();
     }
     const auto = !!state.settings.trayAutostart;
-    if (auto !== last.autostart && process.platform === 'win32') {
+    if (auto !== last.autostart) {
       last.autostart = auto;
-      app.setLoginItemSettings({ openAtLogin: auto, args: ['--tray'] });
+      setAutostart(auto);
     }
     let n = null;
     try { n = Number((await api('/state')).counts?.inbox || 0); } catch {}
     if (n !== null && n !== last.unread) {
       last.unread = n;
-      tray.setImage(nativeImage.createFromPath(n ? TRAY_UNREAD : TRAY_ICON));
+      tray.setImage(trayImage(n ? TRAY_UNREAD : TRAY_ICON));
       tray.setToolTip(n ? `Sendma – ${n} ungelesen` : 'Sendma');
       last.status = n ? `${n} ungelesene E-Mail${n !== 1 ? 's' : ''} im Posteingang` : 'Keine ungelesenen E-Mails';
       tray.setContextMenu(menu());
@@ -418,7 +440,17 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', (_e, argv) => { if (!argv.includes('--tray')) showWindow(); });
   app.setAppUserModelId('de.noosmedia.sendma');
-  Menu.setApplicationMenu(null); // kein Menü: Strg+Plus/Minus, F5 usw. behandelt die Oberfläche selbst
+  if (process.platform === 'darwin') {
+    // macOS: ohne Bearbeiten-Menü gehen Cmd+C/V/X/A nicht; Zoom behandelt weiter die Oberfläche
+    Menu.setApplicationMenu(Menu.buildFromTemplate([
+      { role: 'appMenu' },
+      { role: 'editMenu' },
+      { role: 'windowMenu' },
+    ]));
+    app.on('activate', () => { if (state.started) showWindow(); }); // Klick aufs Dock-Symbol (nicht schon beim Start)
+  } else {
+    Menu.setApplicationMenu(null); // kein Menü: Strg+Plus/Minus, F5 usw. behandelt die Oberfläche selbst
+  }
   app.whenReady().then(async () => {
     if (SMOKE) return smokeTest();
     const ready = await ensureServer();
@@ -426,9 +458,12 @@ if (!app.requestSingleInstanceLock()) {
     buildTray();
     listenEvents();
     const win = await buildMain(ready);
+    state.started = true;
     if (!(START_HIDDEN && state.settings.tray !== false)) win.once('ready-to-show', () => win.show());
   });
   app.on('window-all-closed', () => {}); // weiterlaufen neben der Uhr
   app.on('before-quit', () => { state.quitting = true; });
   app.on('will-quit', () => { if (state.server) try { state.server.kill(); } catch {} });
+  // Abmelden/Herunterfahren unter Linux und macOS schickt SIGTERM: sauber beenden, Server mitnehmen
+  for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, quitAll);
 }

@@ -1,7 +1,7 @@
 name: Programmdateien bauen
 
-# Baut Sendma für Windows (Setup-.exe) und Linux (.deb).
-# Bei einem Versions-Tag (v1.0.0 …) werden beide Dateien als Release im Repo abgelegt.
+# Baut Sendma für Windows (Setup-.exe), macOS (.dmg für Apple-Chip und Intel) und Linux (.deb und AppImage).
+# Bei einem Versions-Tag (v1.1.0 …) werden alle Dateien als Release im Repo abgelegt.
 on:
   push:
     tags: ['v*']
@@ -85,9 +85,100 @@ jobs:
           path: dist/sendma_*_amd64.deb
           if-no-files-found: error
 
+  appimage:
+    name: Linux (AppImage)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Abhängigkeiten von Sendma
+        run: npm ci --omit=dev
+      - name: Node für Sendma beilegen
+        run: mkdir -p desktop/node && cp "$(node -p process.execPath)" desktop/node/node
+      - name: Electron und electron-builder
+        working-directory: desktop
+        run: npm ci
+      - name: AppImage bauen
+        working-directory: desktop
+        run: npx electron-builder --linux AppImage --publish never
+      - name: Starttest (Server starten, Oberfläche laden)
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb
+          export SENDMA_CONFIG="$RUNNER_TEMP/cfg" SENDMA_CACHE="$RUNNER_TEMP/cache" SENDMA_PORT=19879 SENDMA_SMOKE_OUT="$RUNNER_TEMP/smoke.json"
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          code=0
+          xvfb-run -a desktop/dist/Sendma-*-x86_64.AppImage --smoke || code=$?
+          cat "$SENDMA_SMOKE_OUT" || true; echo
+          cat "$SENDMA_CACHE/server.log" || true
+          exit $code
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sendma-appimage
+          path: desktop/dist/Sendma-*-x86_64.AppImage
+          if-no-files-found: error
+
+  macos:
+    name: macOS (.dmg, ${{ matrix.arch }})
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Abhängigkeiten von Sendma
+        run: npm ci --omit=dev
+      # Der Bau-Rechner hat einen Apple-Chip; für Intel-Macs das passende Node von nodejs.org holen und prüfen
+      - name: Node für Sendma beilegen
+        run: |
+          mkdir -p desktop/node
+          if [ "${{ matrix.arch }}" = arm64 ]; then
+            cp "$(node -p process.execPath)" desktop/node/node
+          else
+            V="$(node -v)"; F="node-$V-darwin-x64.tar.gz"
+            curl -fsSLO "https://nodejs.org/dist/$V/$F"
+            curl -fsSL "https://nodejs.org/dist/$V/SHASUMS256.txt" | grep " $F\$" | shasum -a 256 -c -
+            tar -xzf "$F" "node-$V-darwin-x64/bin/node"
+            cp "node-$V-darwin-x64/bin/node" desktop/node/node
+          fi
+          file desktop/node/node
+      - name: Electron und electron-builder
+        working-directory: desktop
+        run: npm ci
+      - name: Programm bauen (.dmg)
+        working-directory: desktop
+        run: npx electron-builder --mac dmg --${{ matrix.arch }} --publish never
+      - name: Starttest (Server starten, Oberfläche laden)
+        timeout-minutes: 5
+        run: |
+          APP="$(find desktop/dist -maxdepth 2 -name Sendma.app | head -1)"
+          echo "Programm: $APP"
+          codesign --verify --deep --strict "$APP" && echo "Signatur (ad hoc) in Ordnung"
+          if [ "${{ matrix.arch }}" = x64 ] && ! arch -x86_64 /usr/bin/true 2>/dev/null; then
+            echo "Rosetta fehlt auf dem Bau-Rechner: Starttest der Intel-Version nicht möglich"; exit 0
+          fi
+          export SENDMA_CONFIG="$RUNNER_TEMP/cfg" SENDMA_CACHE="$RUNNER_TEMP/cache" SENDMA_PORT=19880 SENDMA_SMOKE_OUT="$RUNNER_TEMP/smoke.json"
+          code=0
+          "$APP/Contents/MacOS/Sendma" --smoke || code=$?
+          cat "$SENDMA_SMOKE_OUT" || true; echo
+          cat "$SENDMA_CACHE/server.log" || true
+          exit $code
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sendma-macos-${{ matrix.arch }}
+          path: desktop/dist/*.dmg
+          if-no-files-found: error
+
   release:
     name: Release anlegen
-    needs: [windows, linux]
+    needs: [windows, linux, appimage, macos]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     steps:
@@ -95,9 +186,17 @@ jobs:
         with:
           path: out
           merge-multiple: true
-      - name: Release mit beiden Dateien
+      - name: Release mit allen Dateien
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --title "Sendma $GITHUB_REF_NAME" \
-            --notes "Windows: Sendma-Setup-….exe ausführen. Linux (Debian, Ubuntu, Mint): sudo apt install ./sendma_…_amd64.deb"
+            --notes-file - <<'TEXT'
+          **Windows:** `Sendma-Setup-….exe` ausführen.
+
+          **macOS:** `Sendma-…-arm64.dmg` für Macs mit Apple-Chip (M1 und neuer), `Sendma-…-x64.dmg` für Macs mit Intel-Prozessor. Sendma in den Programme-Ordner ziehen. Das Programm ist nicht bei Apple beglaubigt: beim ersten Start Rechtsklick auf Sendma → Öffnen, oder unter Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“.
+
+          **Linux (Debian, Ubuntu, Mint):** `sudo apt install ./sendma_…_amd64.deb`
+
+          **Linux (alle anderen):** `Sendma-…-x86_64.AppImage` ausführbar machen (`chmod +x`) und starten.
+          TEXT

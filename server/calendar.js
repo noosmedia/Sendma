@@ -626,7 +626,7 @@ export function googleStart({ clientId, clientSecret, name, accountId }) {
   const state = crypto.randomBytes(16).toString('hex');
   oauthStates.set(state, { clientId: clientId.trim(), clientSecret: clientSecret.trim(), name, accountId, at: Date.now() });
   const url = `${GOOGLE_AUTH}?${new URLSearchParams({ client_id: clientId.trim(), redirect_uri: GOOGLE_REDIRECT, response_type: 'code', scope: GOOGLE_SCOPE, access_type: 'offline', prompt: 'consent', state })}`;
-  try { const p = spawn(process.platform === 'win32' ? 'explorer.exe' : 'xdg-open', [url], { stdio: 'ignore', detached: true }); p.on('error', () => {}); p.unref(); } catch {}
+  try { const p = spawn(process.platform === 'win32' ? 'explorer.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open', [url], { stdio: 'ignore', detached: true }); p.on('error', () => {}); p.unref(); } catch {}
   return url;
 }
 
@@ -655,7 +655,7 @@ export async function googleCallback(params) {
 
 // ---------- Erinnerungen ----------
 function notifyDesktop(title, body) {
-  if (process.platform === 'win32') { emit('desktopNotify', { title, body, urgent: true }); return; }
+  if (process.platform === 'win32' || process.env.SENDMA_DESKTOP === 'electron') { emit('desktopNotify', { title, body, urgent: true }); return; }
   try {
     const p = spawn('notify-send', ['-a', 'Sendma', '-i', path.join(APP_DIR, 'assets', 'sendma-icon.svg'), '-u', 'critical', title, body], { stdio: 'ignore', detached: true });
     p.on('error', () => {}); p.unref();
