@@ -192,7 +192,7 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --title "Sendma $GITHUB_REF_NAME" \
             --notes-file - <<'TEXT'
-          **Windows:** `Sendma-Setup-….exe` ausführen.
+          **Windows:** `Sendma-Setup-….exe` ausführen. Das Programm ist nicht kostenpflichtig zertifiziert; warnt Windows, auf „Weitere Informationen“ → „Trotzdem ausführen“ klicken.
 
           **macOS:** `Sendma-…-arm64.dmg` für Macs mit Apple-Chip (M1 und neuer), `Sendma-…-x64.dmg` für Macs mit Intel-Prozessor. Sendma in den Programme-Ordner ziehen. Das Programm ist nicht bei Apple beglaubigt: beim ersten Start Rechtsklick auf Sendma → Öffnen, oder unter Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“.
 

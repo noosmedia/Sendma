@@ -2,7 +2,7 @@
 
 # Sendma
 
-Dein E-Mail-Programm für Linux: **empfangen, senden, durchsuchen** – mit bunter, animierter Oberfläche im Stil von Medina und Cleana.
+Dein E-Mail-Programm für Linux, Windows und macOS: **empfangen, senden, durchsuchen** – mit bunter, animierter Oberfläche im Stil von Medina und Cleana.
 
 ![Sendma im Rundgang: Übersicht, vier Ansichten, Suche, Kalender, Kontakte und alle Farbwelten](docs/bilder/sendma-rundgang.gif)
 
@@ -17,7 +17,21 @@ Alle Bilder zeigen erfundene Beispieldaten.
 | ![Volltextsuche in Ozean, dunkel](docs/bilder/suche-ozean-dunkel.png)<br>Volltextsuche mit markierten Treffern – Ozean, dunkel | ![Kalender in Fjord, dunkel](docs/bilder/kalender-fjord-dunkel.png)<br>Kalender, Wochenansicht – Fjord, dunkel |
 | ![Kontakte in Sonnenuntergang, hell](docs/bilder/kontakte-sonnenuntergang-hell.png)<br>Kontakte – Sonnenuntergang, hell | |
 
-## Starten
+## Herunterladen
+
+Die fertigen Programmdateien liegen bei den [Releases](https://github.com/noosmedia/Sendma/releases/latest):
+
+| System | Datei | Installation |
+|---|---|---|
+| **Windows** | `Sendma-Setup-….exe` | Ausführen und dem Einrichtungsassistenten folgen. Windows warnt eventuell, weil das Programm nicht kostenpflichtig zertifiziert ist: „Weitere Informationen“ → „Trotzdem ausführen“. |
+| **macOS** (Apple-Chip, M1 und neuer) | `Sendma-…-arm64.dmg` | Öffnen und Sendma in den Programme-Ordner ziehen. Beim ersten Start: Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“ (nicht bei Apple beglaubigt). |
+| **macOS** (Intel) | `Sendma-…-x64.dmg` | wie oben |
+| **Linux** (Debian, Ubuntu, Mint) | `sendma_…_amd64.deb` | `sudo apt install ./sendma_…_amd64.deb` |
+| **Linux** (alle anderen) | `Sendma-…-x86_64.AppImage` | `chmod +x Sendma-…-x86_64.AppImage` und starten |
+
+Alle Dateien bringen alles mit, was Sendma braucht (auch Node.js). Das .deb-Paket installiert GTK und WebKit über die Paketverwaltung nach.
+
+## Selbst bauen (Linux, aus dem Quellcode)
 
 ```bash
 npm install                # einmalig
@@ -56,6 +70,10 @@ und startet mit der Anmeldung, damit neue Mails auch ohne offenes Fenster gemeld
 - Die Oberfläche ist nur über 127.0.0.1 erreichbar und mit einem Zugangsschlüssel (`~/.config/sendma/token`) geschützt.
 - An externe Stellen geht bei der Einrichtung nur der Domainname (für die automatische Erkennung).
 
-Benötigt: Node.js ≥ 22.5 (eingebautes SQLite), Python 3 mit GTK 3 + WebKit2GTK 4.1. Für E-Mail wird keine OAuth-Anmeldung unterstützt (z. B. Outlook.com); OAuth gibt es nur für den Google Kalender.
+Zum Selbstbauen benötigt: Node.js ≥ 22.5 (eingebautes SQLite), Python 3 mit GTK 3 + WebKit2GTK 4.1. Für E-Mail wird keine OAuth-Anmeldung unterstützt (z. B. Outlook.com); OAuth gibt es nur für den Google Kalender.
 
 Serientermine werden beim Bearbeiten als ganze Serie geändert; einzelne Termine einer Serie können gelöscht, aber nicht einzeln abgeändert werden.
+
+## Lizenz
+
+[MIT](LICENSE) – frei nutzbar, veränderbar und weitergebbar.
