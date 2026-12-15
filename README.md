@@ -4,6 +4,19 @@
 
 Dein E-Mail-Programm für Linux: **empfangen, senden, durchsuchen** – mit bunter, animierter Oberfläche im Stil von Medina und Cleana.
 
+![Sendma im Rundgang: Übersicht, vier Ansichten, Suche, Kalender, Kontakte und alle Farbwelten](docs/bilder/sendma-rundgang.gif)
+
+## Bilder
+
+Alle Bilder zeigen erfundene Beispieldaten.
+
+| | |
+|---|---|
+| ![Übersicht in Aurora, dunkel](docs/bilder/uebersicht-aurora-dunkel.png)<br>Übersicht – Aurora, dunkel | ![Posteingang in Klassisch, hell](docs/bilder/posteingang-klassisch-hell.png)<br>Posteingang – Klassisch, hell |
+| ![Posteingang in Wald, dunkel](docs/bilder/posteingang-wald-dunkel.png)<br>Posteingang – Wald, dunkel | ![Posteingang in Iris, hell](docs/bilder/posteingang-iris-hell.png)<br>Posteingang – Iris, hell |
+| ![Volltextsuche in Ozean, dunkel](docs/bilder/suche-ozean-dunkel.png)<br>Volltextsuche mit markierten Treffern – Ozean, dunkel | ![Kalender in Fjord, dunkel](docs/bilder/kalender-fjord-dunkel.png)<br>Kalender, Wochenansicht – Fjord, dunkel |
+| ![Kontakte in Sonnenuntergang, hell](docs/bilder/kontakte-sonnenuntergang-hell.png)<br>Kontakte – Sonnenuntergang, hell | |
+
 ## Starten
 
 ```bash
