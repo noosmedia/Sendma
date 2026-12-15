@@ -2,6 +2,7 @@
   "name": "sendma-desktop",
   "productName": "Sendma",
   "version": "1.1.0",
+  "license": "MIT",
   "description": "Sendma – E-Mail-Programm (Fenster für Windows, macOS und Linux-AppImage)",
   "author": "noosmedia",
   "private": true,

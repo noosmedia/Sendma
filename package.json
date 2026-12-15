@@ -1,6 +1,7 @@
 {
   "name": "sendma",
   "version": "1.1.0",
+  "license": "MIT",
   "description": "Sendma – dein E-Mail-Programm",
   "private": true,
   "type": "module",
