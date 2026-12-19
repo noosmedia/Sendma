@@ -60,6 +60,7 @@ und startet mit der Anmeldung, damit neue Mails auch ohne offenes Fenster gemeld
 | **Kalender** | Monat, Woche, Tag, Liste · Mini-Kalender · eigene Kalender (nur auf diesem Rechner) mit Farben · Termine mit Ort, Beschreibung, Link, Wiederholung (täglich, werktags, wöchentlich, monatlich, jährlich; bis Datum oder Anzahl), Erinnerung (Desktop-Hinweis) · Termine per Ziehen verschieben · einzelnen Termin einer Serie löschen · Einladungen (.ics) aus Mails übernehmen · „Nächste Termine“ auf der Übersicht |
 | **Kalender-Abgleich** | CalDAV in beide Richtungen (Nextcloud, iCloud, mailbox.org, Posteo, andere) · Google Kalender über eigene OAuth-Zugangskennung aus der Google Cloud Console · Abgleich alle 10 Minuten und nach jeder Änderung |
 | **Kontakte** | Eigenes Adressbuch „Meine Kontakte“ (Telefon, Mobil, Firma, Position, Adresse, Webseite, Geburtstag, Notiz) getrennt von automatisch gesammelten Adressen · Ansichten Kacheln, Liste, A–Z · Kontakt direkt aus einer Mail anlegen (Klick auf Absender oder Empfänger, Rechtsklick in der Liste) · Favoriten |
+| **Updates** | Hinweis auf neue Versionen mit den Neuerungen · einstellbar: nur Bescheid sagen, automatisch oder aus · Aktualisieren per Klick unter Windows und Linux, unter macOS Hinweis und Link zum Herunterladen · jede Datei wird vor dem Installieren mit der Prüfsumme von GitHub verglichen |
 | **Symbol neben der Uhr** | Roter Punkt bei ungelesenen Mails · Menü mit Anzahl, „Sendma öffnen“, „Neue E-Mail“, „Alle Konten abrufen“, „Beenden“ · Schließen verkleinert ins Symbol · auf Wunsch Start beim Anmelden im Hintergrund (`./bin/sendma --tray`) |
 | **Allgemein** | 8 Farbwelten über das Palettensymbol · abschaltbares Bergpanorama · „Gehe zu“ für Konten, Ordner und Ansichten (Strg+K) · Ansichtsgröße wie im Browser (Strg+/−/0) · Mindestgröße des Fensters passend zur Ansichtsgröße · Hell/Dunkel/wie System · animierter Hintergrund (abschaltbar) · einklappbare Seitenleiste (Strg+B) · Vollbild (F11) · viele Tastenkürzel (`?`) · alle Menüs und Hinweise im eigenen Design |
 
@@ -69,6 +70,7 @@ und startet mit der Anmeldung, damit neue Mails auch ohne offenes Fenster gemeld
 - Zwischenspeicher (Anhänge, Uploads) und Server-Protokoll: `~/.cache/sendma/`.
 - Die Oberfläche ist nur über 127.0.0.1 erreichbar und mit einem Zugangsschlüssel (`~/.config/sendma/token`) geschützt.
 - An externe Stellen geht bei der Einrichtung nur der Domainname (für die automatische Erkennung).
+- Für Updates fragt Sendma beim Start und alle 6 Stunden bei GitHub nach der neuesten Version. Dabei werden keine Daten übertragen; GitHub sieht wie bei jedem Aufruf die Internetadresse. Abschaltbar unter Einstellungen → Updates.
 
 Zum Selbstbauen benötigt: Node.js ≥ 22.5 (eingebautes SQLite), Python 3 mit GTK 3 + WebKit2GTK 4.1. Für E-Mail wird keine OAuth-Anmeldung unterstützt (z. B. Outlook.com); OAuth gibt es nur für den Google Kalender.
 

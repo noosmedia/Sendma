@@ -49,6 +49,17 @@ jobs:
           Get-Content $env:SENDMA_SMOKE_OUT
           Get-Content (Join-Path $env:SENDMA_CACHE 'server.log') -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw "Starttest fehlgeschlagen ($($p.ExitCode))" }
+      # installiert Sendma wirklich, aktualisiert es über die eigene Update-Funktion und prüft den Neustart
+      - name: Update-Test
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $setup = (Get-ChildItem desktop\dist\Sendma-Setup-*.exe).FullName
+          Start-Process -FilePath $setup -ArgumentList '/S' -Wait
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\Sendma'
+          if (-not (Test-Path "$dir\Sendma.exe")) { $dir = Split-Path (Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter Sendma.exe | Select-Object -First 1).FullName }
+          node packaging/update-e2e.mjs exe $setup "$dir\Sendma.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Update-Test fehlgeschlagen' }
       - uses: actions/upload-artifact@v4
         with:
           name: sendma-windows
@@ -79,6 +90,17 @@ jobs:
           curl -fs http://127.0.0.1:19878/api/ping
           python3 -c "import gi; gi.require_version('Gtk','3.0'); gi.require_version('WebKit2','4.1'); from gi.repository import Gtk, WebKit2; print('GTK + WebKit vorhanden')"
           test -x /usr/bin/sendma
+      # Paket mit höherer Versionsnummer als „neue Version“; statt der Passwortabfrage fragt der Test sudo
+      - name: Update-Test
+        timeout-minutes: 10
+        run: |
+          sudo apt-get install -y -qq xvfb dbus-x11
+          printf '#!/bin/sh\nexec sudo "$@"\n' | sudo tee /usr/local/bin/pkexec >/dev/null; sudo chmod +x /usr/local/bin/pkexec
+          dpkg-deb -R dist/sendma_*_amd64.deb "$RUNNER_TEMP/neu"
+          sed -i 's/^Version: .*/Version: 99.0.0/' "$RUNNER_TEMP/neu/DEBIAN/control"
+          sed -i 's/"version": "[^"]*"/"version": "99.0.0"/' "$RUNNER_TEMP/neu/opt/sendma/package.json"
+          dpkg-deb --root-owner-group --build "$RUNNER_TEMP/neu" "$RUNNER_TEMP/sendma_99.0.0_amd64.deb"
+          xvfb-run -a dbus-run-session node packaging/update-e2e.mjs deb "$RUNNER_TEMP/sendma_99.0.0_amd64.deb" /usr/bin/sendma
       - uses: actions/upload-artifact@v4
         with:
           name: sendma-linux
@@ -115,6 +137,13 @@ jobs:
           cat "$SENDMA_SMOKE_OUT" || true; echo
           cat "$SENDMA_CACHE/server.log" || true
           exit $code
+      - name: Update-Test
+        timeout-minutes: 10
+        run: |
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          cp desktop/dist/Sendma-*-x86_64.AppImage "$RUNNER_TEMP/Sendma.AppImage"
+          cp "$RUNNER_TEMP/Sendma.AppImage" "$RUNNER_TEMP/neu.AppImage"; printf 'neu' >> "$RUNNER_TEMP/neu.AppImage"
+          xvfb-run -a node packaging/update-e2e.mjs appimage "$RUNNER_TEMP/neu.AppImage" "$RUNNER_TEMP/Sendma.AppImage"
       - uses: actions/upload-artifact@v4
         with:
           name: sendma-appimage
@@ -182,6 +211,11 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+      - name: Neuerungen vorhanden?
+        run: grep -qx "## ${GITHUB_REF_NAME#v}" repo/CHANGELOG.md
       - uses: actions/download-artifact@v4
         with:
           path: out
@@ -190,8 +224,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --title "Sendma $GITHUB_REF_NAME" \
-            --notes-file - <<'TEXT'
+          # „## Neu“ liest auch Sendma selbst aus (server/update.js, releaseNotes)
+          { echo "## Neu in dieser Version"; echo
+            awk -v v="## ${GITHUB_REF_NAME#v}" '$0 == v {on=1; next} /^## / {on=0} on' repo/CHANGELOG.md
+            echo "## Installieren"; echo; cat; } > notes.md <<'TEXT'
           **Windows:** `Sendma-Setup-….exe` ausführen. Das Programm ist nicht kostenpflichtig zertifiziert; warnt Windows, auf „Weitere Informationen“ → „Trotzdem ausführen“ klicken.
 
           **macOS:** `Sendma-…-arm64.dmg` für Macs mit Apple-Chip (M1 und neuer), `Sendma-…-x64.dmg` für Macs mit Intel-Prozessor. Sendma in den Programme-Ordner ziehen. Das Programm ist nicht bei Apple beglaubigt: beim ersten Start Rechtsklick auf Sendma → Öffnen, oder unter Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“.
@@ -200,3 +236,5 @@ jobs:
 
           **Linux (alle anderen):** `Sendma-…-x86_64.AppImage` ausführbar machen (`chmod +x`) und starten.
           TEXT
+          cat notes.md
+          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --title "Sendma $GITHUB_REF_NAME" --notes-file notes.md

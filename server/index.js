@@ -12,6 +12,7 @@ import { detect } from './autoconfig.js';
 import { account, accountStatus, stopAccount, syncAll, forMessages, setEmitter, testImap, sanitizeHtml, SPECIAL_NAMES } from './mail.js';
 import { testSmtp, queue, processOutbox, setSendEmitter } from './send.js';
 import * as cal from './calendar.js';
+import { initUpdates, updateState, checkUpdate, installUpdate, updateModeChanged } from './update.js';
 import { activity, activityMessages, midnight, RECEIVED, UNIFIED } from './activity.js';
 import { initPlugins, pluginsReady, stopPlugins, list as pluginList, handle as pluginHandle, clientFile as pluginFile, remove as removePlugin, install as installPlugin } from './plugins.js';
 
@@ -279,7 +280,7 @@ function state() {
     spam: db.prepare(`SELECT COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE ${UNIFIED} AND f.special='junk' AND m.seen=0`).get().n,
     trash: db.prepare(`SELECT COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE ${UNIFIED} AND f.special='trash' AND m.seen=0`).get().n,
   };
-  return { version: VERSION, accounts, folders, counts, settings: getSettings(), colors: COLORS };
+  return { version: VERSION, accounts, folders, counts, settings: getSettings(), colors: COLORS, update: updateState() };
 }
 
 // Autostart-Eintrag: Sendma beim Anmelden im Hintergrund (nur Symbol neben der Uhr)
@@ -677,7 +678,17 @@ async function api(req, res, url) {
 
   // ----- Einstellungen & Sonstiges -----
   if (p === '/settings' && M === 'GET') return json(res, getSettings());
-  if (p === '/settings' && M === 'PUT') { const b = await readJson(req); const s = setSettings(b); if ('trayAutostart' in b) writeAutostart(s.trayAutostart); emit('settings', s); return json(res, s); }
+  if (p === '/settings' && M === 'PUT') { const b = await readJson(req); const s = setSettings(b); if ('trayAutostart' in b) writeAutostart(s.trayAutostart); if ('updates' in b) updateModeChanged(); emit('settings', s); return json(res, s); }
+  // ----- Updates (siehe update.js) -----
+  if (p === '/update' && M === 'GET') return json(res, updateState());
+  if (p === '/update/check' && M === 'POST') return json(res, await checkUpdate());
+  if (p === '/update/install' && M === 'POST') { installUpdate(); return json(res, updateState()); }
+  if (p === '/update/restart' && M === 'POST') {
+    if (!updateState().ready) return fail(res, 'Es ist kein Update bereit');
+    emit('updateRestart', {}); // das Programmfenster startet Sendma neu
+    setTimeout(shutdown, 1500); // der Server beendet sich, damit die neue Version startet
+    return json(res, { ok: true });
+  }
   // ----- Plugins (siehe plugins.js) -----
   if (p.startsWith('/plugins')) await pluginsReady();
   if (p === '/plugins' && M === 'GET') return json(res, pluginList());
@@ -806,6 +817,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`${new Date().toISOString()} Sendma ${VERSION} läuft auf http://127.0.0.1:${PORT}`);
+  initUpdates({ version: VERSION, emit, sessionEnv, openExternal, mode: () => getSettings().updates });
   syncAll();
   processOutbox();
   cal.syncAllCalendars();
@@ -845,9 +857,10 @@ setInterval(() => {
   }
 }, 3600000);
 
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => {
+function shutdown() {
   // Plugins kurz Gelegenheit geben, sauber zu beenden
   Promise.race([stopPlugins(), new Promise((r) => setTimeout(r, 3000))]).finally(() => { try { db.close(); } catch {} process.exit(0); });
-});
+}
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, shutdown);
 process.on('unhandledRejection', (e) => console.error('unhandledRejection', e?.message || e));
 process.on('uncaughtException', (e) => console.error('uncaughtException', e?.message || e));

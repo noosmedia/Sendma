@@ -14,6 +14,7 @@ import { openCompose, IS_COMPOSE_WIN, startComposeWindow, fromCompose, composeOp
 import { IS_VIEW_WIN, startViewWindow, IS_MAIL_WIN, startMailWindow } from './reader.js';
 import { initSearch, setSearchText, showSearchHelp } from './search.js';
 import { initControls } from './controls.js';
+import { initUpdateHints, updateEvents } from './update.js';
 import { loadPlugins, pluginView, pluginEvent } from './plugins.js';
 
 const view = $('#view');
@@ -278,6 +279,7 @@ function initEvents() {
     const when = d.all_day ? 'ganztägig' : new Date(d.start).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
     toast(`Termin: ${d.summary || 'ohne Titel'}`, { icon: 'calendar', sub: `${when}${d.location ? ' · ' + d.location : ''}`, ms: 15000, action: () => go('#/calendar'), actionLabel: 'Kalender' });
   });
+  updateEvents(es);
   es.onerror = () => {};
 }
 
@@ -399,6 +401,7 @@ async function init() {
   on('settings', updateModeIcon);
   matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (S.settings.mode === 'system') applyLook(); });
   updateModeIcon();
+  initUpdateHints();
   await loadPlugins(() => highlightNav(parseRoute()));
   // Links mit target=_blank (z. B. im Chrome-Ersatzfenster) im normalen Browser öffnen
   route();

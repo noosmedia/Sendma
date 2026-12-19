@@ -1013,3 +1013,11 @@ body.dragging-mail, body.dragging-mail * { cursor: grabbing !important; user-sel
 .nav-accounts .nav-sec-body { gap: 10px; }
 .side-collapsed .nav-sec-head { display: none; }
 .side-collapsed .nav-sec.closed .nav-sec-body { display: flex; }
+
+/* ---------- Updates ---------- */
+.upd-err { color: var(--bad); display: block; margin-top: 4px; }
+.upd-bar { height: 6px; border-radius: 3px; background: var(--glass-3); overflow: hidden; margin: 12px 0 4px; }
+.upd-bar i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--accent-1), var(--accent-2)); }
+.upd-notes { margin-top: 14px; }
+.upd-notes ul { margin: 8px 0 0; padding-left: 20px; line-height: 1.6; color: var(--text-2); }
+.upd-link { margin: 12px 0 0; }

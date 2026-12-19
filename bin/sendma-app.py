@@ -208,6 +208,9 @@ def main():
         def on_msg(_m, js_result):
             try:
                 data = json.loads(js_result.get_js_value().to_string())
+                if data.get("restart"):
+                    GLib.idle_add(restart_app)
+                    return
                 if data.get("composeWindow"):
                     open_compose_window(str(data["composeWindow"]))
                     return
@@ -644,6 +647,19 @@ def main():
             g = state["geo"]
             save_state({k: g[k] for k in ("width", "height", "x", "y", "maximized", "trayHint") if g.get(k) is not None})
         app.quit()
+
+    def restart_app():
+        """Nach einem Update: alles beenden und mit der neuen Version wieder starten."""
+        pids = [str(os.getpid())]
+        try:
+            pids.append(str(int(api("/update")["pid"])))
+        except Exception:
+            pass
+        # warten, bis Fenster und Server beendet sind, sonst würde der alte Server weiter benutzt
+        subprocess.Popen(["/bin/sh", "-c", 'f="$1"; shift; for p in "$@"; do while kill -0 "$p" 2>/dev/null; do sleep 0.2; done; done; exec "$f"',
+                          "sendma", os.path.join(DIR, "bin", "sendma"), *pids], cwd=os.path.expanduser("~"), start_new_session=True)
+        quit_all()
+        return False
 
     def on_activate(*_):
         if state.pop("skip_first", False):

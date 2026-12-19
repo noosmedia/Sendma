@@ -179,6 +179,7 @@ export const DEFAULT_SETTINGS = {
   sidebarCollapsed: false,
   tray: true,                 // Symbol neben der Uhr
   closeToTray: true,          // Schließen = ins Symbol verkleinern
+  updates: 'notify',          // notify = Bescheid sagen | auto | off
   trayAutostart: false,       // beim Anmelden im Hintergrund starten
 };
 

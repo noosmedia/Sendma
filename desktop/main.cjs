@@ -9,6 +9,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const http = require('node:http');
+const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 
 const PORT = Number(process.env.SENDMA_PORT || 7796);
@@ -328,6 +329,7 @@ function listenEvents() {
         const block = buf.slice(0, i); buf = buf.slice(i + 2);
         const type = block.match(/^event: (.*)$/m)?.[1];
         const json = block.match(/^data: (.*)$/m)?.[1];
+        if (type === 'updateRestart') restartForUpdate();
         if (type === 'desktopNotify' && json) { try { const d = JSON.parse(json); notify(d.title || 'Sendma', d.body || ''); } catch {} }
       }
     });
@@ -415,6 +417,37 @@ function quitAll() {
   app.quit();
 }
 
+// ---------------------------------------------- Updates (Laden und Prüfen: server/update.js)
+const PENDING = path.join(CACHE, 'update', 'pending.json');
+
+// Windows: die geprüfte Setup-Datei still ausführen; sie beendet Sendma und startet es danach wieder
+function runSetup(onlyAuto) {
+  let p;
+  try { p = JSON.parse(fs.readFileSync(PENDING, 'utf8')); } catch { return false; }
+  const num = (v) => String(v).split('.').reduce((n, x) => n * 10000 + (parseInt(x, 10) || 0), 0);
+  // automatisch nur ein Versuch je Version, sonst würde ein fehlschlagendes Update jeden Start blockieren
+  if (num(p.version) <= num(app.getVersion()) || (onlyAuto && (!p.auto || p.tried))) return false;
+  try {
+    const sum = crypto.createHash('sha256').update(fs.readFileSync(p.file)).digest('hex');
+    if (sum !== p.sha256) return false;
+    fs.writeFileSync(PENDING, JSON.stringify({ ...p, tried: p.version }));
+    spawn(p.file, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+    return true;
+  } catch { return false; }
+}
+
+function restartForUpdate() {
+  if (state.quitting) return;
+  if (process.platform === 'win32') { if (runSetup(false)) quitAll(); return; }
+  if (!process.env.APPIMAGE) return;
+  // warten, bis Fenster und Server beendet sind, dann die ersetzte Datei starten
+  const env = { ...process.env };
+  for (const k of ['APPDIR', 'ARGV0', 'OWD', 'APPIMAGE']) delete env[k];
+  const pids = [process.pid, state.server?.pid].filter(Boolean).map(String);
+  spawn('/bin/sh', ['-c', 'f="$1"; shift; for p in "$@"; do while kill -0 "$p" 2>/dev/null; do sleep 0.2; done; done; sleep 0.5; exec "$f"', 'sendma', process.env.APPIMAGE, ...pids], { cwd: os.homedir(), detached: true, stdio: 'ignore', env }).unref();
+  quitAll();
+}
+
 // ---------------------------------------------- Starttest (für die automatische Prüfung bei GitHub)
 async function smokeTest() {
   const out = process.env.SENDMA_SMOKE_OUT;
@@ -453,6 +486,7 @@ if (!app.requestSingleInstanceLock()) {
   }
   app.whenReady().then(async () => {
     if (SMOKE) return smokeTest();
+    if (process.platform === 'win32' && runSetup(true)) return quitAll();
     const ready = await ensureServer();
     await refreshSettings();
     buildTray();

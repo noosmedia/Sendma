@@ -1,4 +1,5 @@
 import { ZOOM_PRESETS, zoomFactor, zoomPercent } from '../zoom.js';
+import { drawUpdates } from '../update.js';
 import { themeOptions } from '../appearance.js';
 // Sendma – Einstellungen
 import { $, $$, h, esc, icon, api, toast, errToast, modal, confirmBox, fmtDate } from '../ui.js';
@@ -8,7 +9,7 @@ import { openCaldavDialog, openGoogleDialog, editCalendar } from './calendar.js'
 let root, offs = [];
 const SECTIONS = [
   ['accounts', 'Konten', 'globe'], ['calendar', 'Kalender', 'calendar'], ['look', 'Darstellung', 'palette'], ['reading', 'Lesen & Schreiben', 'mailOpen'],
-  ['notify', 'Abruf & Hinweise', 'bell'], ['templates', 'Vorlagen', 'template'], ['rules', 'Regeln', 'wand'], ['plugins', 'Plugins', 'puzzle'], ['keys', 'Tastenkürzel', 'keyboard'], ['about', 'Über Sendma', 'info'],
+  ['notify', 'Abruf & Hinweise', 'bell'], ['templates', 'Vorlagen', 'template'], ['rules', 'Regeln', 'wand'], ['plugins', 'Plugins', 'puzzle'], ['keys', 'Tastenkürzel', 'keyboard'], ['updates', 'Updates', 'download'], ['about', 'Über Sendma', 'info'],
 ];
 const SEC = [[1, 'SSL/TLS'], [0, 'STARTTLS'], [2, 'Keine (unsicher)']];
 
@@ -21,6 +22,7 @@ export function render(container, r) {
   navigate(r);
   offs = [
     on('state', () => { if (current === 'accounts') drawAccounts(); }),
+    on('update', () => { if (current === 'updates') drawUpdates($('#set-body')); }),
     on('calendar', () => { if (current === 'calendar') drawCalendar(); }),
     on('settings', () => { if (current === 'look') updateZoomButtons(); }),
   ];
@@ -33,8 +35,9 @@ export function navigate(r) {
   $$('.set-nav a', root).forEach((a) => a.classList.toggle('active', a.dataset.s === r.section));
   const body = $('#set-body');
   body.innerHTML = '';
+  body.onclick = null;
   body.className = 'set-section page';
-  ({ accounts: drawAccounts, calendar: drawCalendar, look: drawLook, reading: drawReading, notify: drawNotify, templates: drawTemplates, rules: drawRules, plugins: drawPlugins, keys: drawKeys, about: drawAbout }[r.section] || drawAccounts)();
+  ({ accounts: drawAccounts, calendar: drawCalendar, look: drawLook, reading: drawReading, notify: drawNotify, templates: drawTemplates, rules: drawRules, plugins: drawPlugins, keys: drawKeys, updates: () => drawUpdates(body), about: drawAbout }[r.section] || drawAccounts)();
 }
 
 function toggleRow(key, title, sub) {
