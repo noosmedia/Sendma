@@ -61,10 +61,13 @@ async function ensureServer() {
     const log = fs.openSync(LOG, 'a');
     state.server = spawn(node, [path.join(APP_DIR, 'server', 'index.js')], { cwd: APP_DIR, stdio: ['ignore', log, log], windowsHide: true, env: { ...process.env, SENDMA_DESKTOP: 'electron' } });
     state.server.on('error', () => { state.server = null; });
-    state.server.on('exit', () => { state.server = null; });
+    state.server.on('exit', (code, signal) => { state.server = null; state.serverExit = `Ende mit ${code ?? signal}`; });
   } catch { return false; }
-  for (let i = 0; i < 75; i++) {
-    if (await serverOk()) return true;
+  // der erste Start kann dauern (z. B. Intel-Version auf einem Apple-Chip); ein beendeter Server wird nicht abgewartet
+  const t0 = Date.now();
+  while (Date.now() - t0 < 60000) {
+    if (await serverOk()) { state.serverMs = Date.now() - t0; return true; }
+    if (!state.server) return serverOk();
     await sleep(200);
   }
   return false;
@@ -454,12 +457,13 @@ async function smokeTest() {
   let result;
   try {
     const ok = await ensureServer();
-    if (!ok) throw new Error('Server startet nicht');
+    if (!ok) throw new Error(`Server startet nicht (${state.serverExit || 'läuft noch, antwortet nicht'})`);
     const win = await buildMain(true);
     await new Promise((res, rej) => { win.webContents.once('did-finish-load', res); win.webContents.once('did-fail-load', (_e, c, d) => rej(new Error(d))); });
     await sleep(3000);
     result = await win.webContents.executeJavaScript(`({ title: document.title, view: !!document.querySelector('#view'), bridge: !!window.webkit?.messageHandlers?.sendma, side: document.querySelectorAll('.nav-item, .nav-sec').length })`);
     result.ok = result.view && result.bridge;
+    result.serverMs = state.serverMs;
   } catch (e) { result = { ok: false, error: e.message }; }
   if (out) fs.writeFileSync(out, JSON.stringify(result));
   state.quitting = true;
