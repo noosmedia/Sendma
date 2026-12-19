@@ -9,7 +9,8 @@ const now = new Date('2026-10-26T14:00:00+01:00');
 function fixture(t) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
-  db.exec(`CREATE TABLE folders(id INTEGER PRIMARY KEY, special TEXT);
+  db.exec(`CREATE TABLE accounts(id INTEGER PRIMARY KEY, unified DEFAULT 1);
+    CREATE TABLE folders(id INTEGER PRIMARY KEY, special TEXT);
     INSERT INTO folders VALUES (1,'inbox'),(2,'sent'),(3,'junk'),(4,'trash'),(5,'drafts'),(6,NULL);
     CREATE TABLE messages(id INTEGER PRIMARY KEY, folder_id, account_id, date, subject, from_name, from_addr, to_json, seen DEFAULT 0);`);
   const insert = db.prepare('INSERT INTO messages(folder_id,date) VALUES (?,?)');

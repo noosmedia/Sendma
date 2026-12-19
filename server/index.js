@@ -12,7 +12,7 @@ import { detect } from './autoconfig.js';
 import { account, accountStatus, stopAccount, syncAll, forMessages, setEmitter, testImap, sanitizeHtml, SPECIAL_NAMES } from './mail.js';
 import { testSmtp, queue, processOutbox, setSendEmitter } from './send.js';
 import * as cal from './calendar.js';
-import { activity, activityMessages, midnight, RECEIVED } from './activity.js';
+import { activity, activityMessages, midnight, RECEIVED, UNIFIED } from './activity.js';
 import { initPlugins, pluginsReady, stopPlugins, list as pluginList, handle as pluginHandle, clientFile as pluginFile, remove as removePlugin, install as installPlugin } from './plugins.js';
 
 const PUBLIC = path.join(APP_DIR, 'public');
@@ -144,6 +144,7 @@ function listMessages(q) {
   const view = q.get('view') || 'inbox';
   const acc = Number(q.get('account')) || null;
   if (acc) { where.push('m.account_id = ?'); params.push(acc); }
+  else if (view !== 'folder') where.push(UNIFIED);
   const notSnoozed = '(m.snooze_until IS NULL OR m.snooze_until <= ' + now + ')';
   switch (view) {
     case 'folder': where.push('m.folder_id = ?'); params.push(Number(q.get('folder'))); where.push(notSnoozed); break;
@@ -238,45 +239,45 @@ function overview() {
   const { days, heat } = activity(db, now);
   const one = (sql, ...p) => db.prepare(sql).get(...p);
   const stats = {
-    unread: one(`SELECT COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.seen=0 AND ${RECEIVED}`).n,
+    unread: one(`SELECT COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE ${UNIFIED} AND m.seen=0 AND ${RECEIVED}`).n,
     today: days.at(-1).recv,
     week: days.slice(-7).reduce((sum, d) => sum + d.recv, 0),
-    flagged: one("SELECT COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.flagged=1 AND COALESCE(f.special,'') NOT IN ('trash','junk')").n,
+    flagged: one(`SELECT COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE ${UNIFIED} AND m.flagged=1 AND COALESCE(f.special,'') NOT IN ('trash','junk')`).n,
     sent30: days.reduce((sum, d) => sum + d.sent, 0),
     total: one('SELECT COUNT(*) n FROM messages').n,
-    attachments: one(`SELECT COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.has_attach=1 AND ${RECEIVED}`).n,
+    attachments: one(`SELECT COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE ${UNIFIED} AND m.has_attach=1 AND ${RECEIVED}`).n,
     contacts: one('SELECT COUNT(*) n FROM contacts').n,
     outbox: one('SELECT COUNT(*) n FROM outbox').n,
-    snoozed: one('SELECT COUNT(*) n FROM messages WHERE snooze_until > ?', Date.now()).n,
+    snoozed: one(`SELECT COUNT(*) n FROM messages m WHERE ${UNIFIED} AND m.snooze_until > ?`, Date.now()).n,
     pending: one('SELECT COUNT(*) n FROM messages WHERE has_body = 0').n,
     dbSize: (() => { try { return fs.statSync(DB_FILE).size + (fs.existsSync(DB_FILE + '-wal') ? fs.statSync(DB_FILE + '-wal').size : 0); } catch { return 0; } })(),
   };
   const senders = db.prepare(`SELECT m.from_addr addr, MAX(m.from_name) name, COUNT(*) n, SUM(m.seen=0) unread FROM messages m JOIN folders f ON f.id=m.folder_id
-    WHERE m.date>=? AND ${RECEIVED} AND m.from_addr != '' GROUP BY m.from_addr ORDER BY n DESC LIMIT 8`).all(midnight(now, -89));
+    WHERE ${UNIFIED} AND m.date>=? AND ${RECEIVED} AND m.from_addr != '' GROUP BY m.from_addr ORDER BY n DESC LIMIT 8`).all(midnight(now, -89));
   const accounts = db.prepare(`SELECT a.id, a.name, a.email, a.color, a.quota_used, a.quota_total, a.last_sync, a.sync_error,
     (SELECT COUNT(*) FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.account_id=a.id AND m.seen=0 AND f.special='inbox') unread,
     (SELECT COUNT(*) FROM messages m WHERE m.account_id=a.id) total FROM accounts a ORDER BY a.sort, a.id`).all().map((a) => ({ ...a, ...accountStatus(a.id) }));
-  const folders = db.prepare(`SELECT f.id, f.name, f.special, f.total, f.unread, f.account_id FROM folders f WHERE f.total > 0 ORDER BY f.total DESC LIMIT 8`).all();
-  const recent = db.prepare(`SELECT ${LIST_COLS} FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.seen=0 AND ${RECEIVED} ORDER BY m.date DESC LIMIT 6`).all();
-  const flaggedList = db.prepare(`SELECT ${LIST_COLS} FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.flagged=1 AND COALESCE(f.special,'') NOT IN ('trash','junk') ORDER BY m.date DESC LIMIT 5`).all();
-  const bigAtt = db.prepare(`SELECT ${LIST_COLS} FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.has_attach=1 AND COALESCE(f.special,'') NOT IN ('trash','junk') ORDER BY m.size DESC LIMIT 5`).all();
+  const folders = db.prepare(`SELECT f.id, f.name, f.special, f.total, f.unread, f.account_id FROM folders f WHERE f.total > 0 AND f.account_id NOT IN (SELECT id FROM accounts WHERE unified = 0) ORDER BY f.total DESC LIMIT 8`).all();
+  const recent = db.prepare(`SELECT ${LIST_COLS} FROM messages m JOIN folders f ON f.id=m.folder_id WHERE ${UNIFIED} AND m.seen=0 AND ${RECEIVED} ORDER BY m.date DESC LIMIT 6`).all();
+  const flaggedList = db.prepare(`SELECT ${LIST_COLS} FROM messages m JOIN folders f ON f.id=m.folder_id WHERE ${UNIFIED} AND m.flagged=1 AND COALESCE(f.special,'') NOT IN ('trash','junk') ORDER BY m.date DESC LIMIT 5`).all();
+  const bigAtt = db.prepare(`SELECT ${LIST_COLS} FROM messages m JOIN folders f ON f.id=m.folder_id WHERE ${UNIFIED} AND m.has_attach=1 AND COALESCE(f.special,'') NOT IN ('trash','junk') ORDER BY m.size DESC LIMIT 5`).all();
   return { stats, days, heat, senders, accounts, folders, recent, flaggedList, bigAtt };
 }
 
 function state() {
-  const accounts = db.prepare('SELECT id, name, email, display_name, color, imap_host, imap_port, imap_secure, smtp_host, smtp_port, smtp_secure, username, signature, sort, sync_error, last_sync, quota_used, quota_total FROM accounts ORDER BY sort, id').all()
+  const accounts = db.prepare('SELECT id, name, email, display_name, color, imap_host, imap_port, imap_secure, smtp_host, smtp_port, smtp_secure, username, signature, sort, unified, sync_error, last_sync, quota_used, quota_total FROM accounts ORDER BY sort, id').all()
     .map((a) => ({ ...a, ...accountStatus(a.id) }));
   const folders = db.prepare('SELECT id, account_id, path, name, delimiter, special, parent_path, total, unread, sort, noselect FROM folders ORDER BY account_id, sort, path').all();
   const now = Date.now();
   const counts = {
-    inbox: db.prepare(`SELECT COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE f.special='inbox' AND m.seen=0 AND (m.snooze_until IS NULL OR m.snooze_until <= ?)`).get(now).n,
-    unread: db.prepare("SELECT COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.seen=0 AND COALESCE(f.special,'') NOT IN ('trash','junk','sent','drafts')").get().n,
-    flagged: db.prepare("SELECT COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.flagged=1 AND COALESCE(f.special,'') NOT IN ('trash','junk')").get().n,
-    snoozed: db.prepare('SELECT COUNT(*) n FROM messages WHERE snooze_until > ?').get(now).n,
+    inbox: db.prepare(`SELECT COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE ${UNIFIED} AND f.special='inbox' AND m.seen=0 AND (m.snooze_until IS NULL OR m.snooze_until <= ?)`).get(now).n,
+    unread: db.prepare(`SELECT COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE ${UNIFIED} AND m.seen=0 AND COALESCE(f.special,'') NOT IN ('trash','junk','sent','drafts')`).get().n,
+    flagged: db.prepare(`SELECT COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE ${UNIFIED} AND m.flagged=1 AND COALESCE(f.special,'') NOT IN ('trash','junk')`).get().n,
+    snoozed: db.prepare(`SELECT COUNT(*) n FROM messages m WHERE ${UNIFIED} AND m.snooze_until > ?`).get(now).n,
     drafts: db.prepare('SELECT COUNT(*) n FROM drafts').get().n,
     outbox: db.prepare('SELECT COUNT(*) n FROM outbox').get().n,
-    spam: db.prepare("SELECT COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE f.special='junk' AND m.seen=0").get().n,
-    trash: db.prepare("SELECT COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE f.special='trash' AND m.seen=0").get().n,
+    spam: db.prepare(`SELECT COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE ${UNIFIED} AND f.special='junk' AND m.seen=0`).get().n,
+    trash: db.prepare(`SELECT COUNT(*) n FROM messages m JOIN folders f ON f.id=m.folder_id WHERE ${UNIFIED} AND f.special='trash' AND m.seen=0`).get().n,
   };
   return { version: VERSION, accounts, folders, counts, settings: getSettings(), colors: COLORS };
 }
@@ -486,29 +487,41 @@ async function api(req, res, url) {
     const r = db.prepare(`INSERT INTO accounts(name, email, display_name, color, imap_host, imap_port, imap_secure, smtp_host, smtp_port, smtp_secure, username, secret, signature, sort, created)
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(b.name || b.email, b.email.trim().toLowerCase(), b.display_name || '', b.color || COLORS[n % COLORS.length],
       b.imap_host.trim(), Number(b.imap_port) || 993, sec(b.imap_secure), b.smtp_host.trim(), Number(b.smtp_port) || 465, sec(b.smtp_secure),
-      (b.username || b.email).trim(), encrypt(b.password), b.signature || '', n, Date.now());
+      (b.username || b.email).trim(), encrypt(b.password), b.signature || '', db.prepare('SELECT COALESCE(MAX(sort), -1) + 1 s FROM accounts').get().s, Date.now());
     const id = Number(r.lastInsertRowid);
     account(id).sync().catch(() => {});
     return json(res, { ok: true, id });
+  }
+  // Reihenfolge der Konten (Einstellungen → Konten, Seitenleiste, Absenderauswahl)
+  if (p === '/accounts/order' && M === 'PUT') {
+    const b = await readJson(req);
+    const known = db.prepare('SELECT id FROM accounts ORDER BY sort, id').all().map((a) => a.id);
+    const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map(Number))].filter((id) => known.includes(id));
+    const upd = db.prepare('UPDATE accounts SET sort = ? WHERE id = ?');
+    tx(() => [...ids, ...known.filter((id) => !ids.includes(id))].forEach((id, i) => upd.run(i, id)));
+    emit('folders', {});
+    return json(res, { ok: true });
   }
   if ((m = p.match(/^\/accounts\/(\d+)$/)) && M === 'PUT') {
     const id = Number(m[1]); const b = await readJson(req);
     const a = db.prepare('SELECT * FROM accounts WHERE id = ?').get(id);
     if (!a) return fail(res, 'Konto nicht gefunden', 404);
-    const fields = ['name', 'display_name', 'color', 'imap_host', 'imap_port', 'imap_secure', 'smtp_host', 'smtp_port', 'smtp_secure', 'username', 'signature', 'sort'];
+    const fields = ['name', 'display_name', 'color', 'imap_host', 'imap_port', 'imap_secure', 'smtp_host', 'smtp_port', 'smtp_secure', 'username', 'signature', 'unified'];
     const conn = ['imap_host', 'imap_port', 'imap_secure', 'username'];
     let reconnect = !!b.password;
     for (const k of fields) {
       if (!(k in b)) continue;
       let v = b[k];
       if (k.endsWith('_secure')) v = [0, 1, 2].includes(Number(v)) ? Number(v) : 1;
-      if (k.endsWith('_port') || k === 'sort') v = Number(v);
+      if (k.endsWith('_port')) v = Number(v);
+      if (k === 'unified') v = v ? 1 : 0;
       if (conn.includes(k) && v !== a[k]) reconnect = true;
       db.prepare(`UPDATE accounts SET ${k} = ? WHERE id = ?`).run(v, id);
     }
     if (b.password) db.prepare('UPDATE accounts SET secret = ? WHERE id = ?').run(encrypt(b.password), id);
     if (reconnect) { stopAccount(id); account(id).sync().catch(() => {}); }
     emit('folders', { accountId: id });
+    if ('unified' in b && (b.unified ? 1 : 0) !== a.unified) emit('changed', { accountId: id });
     return json(res, { ok: true });
   }
   if ((m = p.match(/^\/accounts\/(\d+)$/)) && M === 'DELETE') {

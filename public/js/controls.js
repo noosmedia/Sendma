@@ -257,6 +257,29 @@ function enhanceSearch(inp) {
   b.addEventListener('click', () => { inp.value = ''; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('search', { bubbles: true })); inp.focus(); });
 }
 
+// ---------------------------------------------------------------- Passwortfeld: Auge zum Anzeigen
+function enhancePassword(inp) {
+  inp.dataset.enh = '1';
+  const wrap = h('<span class="pw-wrap"></span>');
+  const b = h(`<button type="button" class="icon-btn sm pw-eye"></button>`);
+  inp.replaceWith(wrap);
+  wrap.append(inp, b);
+  const sync = () => {
+    const shown = inp.type === 'text';
+    b.innerHTML = icon(shown ? 'eyeOff' : 'eye');
+    b.dataset.tip = shown ? 'Passwort verbergen' : 'Passwort anzeigen';
+    b.setAttribute('aria-label', b.dataset.tip);
+  };
+  b.addEventListener('mousedown', (e) => e.preventDefault()); // Schreibmarke im Feld behalten
+  b.addEventListener('click', () => {
+    const { selectionStart: from, selectionEnd: to } = inp;
+    inp.type = inp.type === 'password' ? 'text' : 'password';
+    inp.setSelectionRange(from, to);
+    sync();
+  });
+  sync();
+}
+
 // ---------------------------------------------------------------- Rechtsklickmenü
 export function copyText(t) {
   const done = () => toast('In die Zwischenablage kopiert', { type: 'ok', ms: 1600 });
@@ -317,7 +340,7 @@ function initContextMenu() {
 }
 
 // ---------------------------------------------------------------- Start
-const enhancers = { number: enhanceNumber, date: enhanceDate, time: enhanceTime, color: enhanceColor, search: enhanceSearch };
+const enhancers = { number: enhanceNumber, date: enhanceDate, time: enhanceTime, color: enhanceColor, search: enhanceSearch, password: enhancePassword };
 
 function enhanceField(el) {
   if (el.hasAttribute('title')) convertTitle(el);

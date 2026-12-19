@@ -47,7 +47,7 @@ und startet mit der Anmeldung, damit neue Mails auch ohne offenes Fenster gemeld
 
 | Bereich | Funktionen |
 |---|---|
-| **Konten** | Beliebig viele IMAP/SMTP-Konten · Assistent findet die Server-Einstellungen selbst (Autoconfig des Anbieters, Thunderbird-Anbieterdatenbank, MX-Eintrag) · Verbindungstest · Farbe, Absendername, Signatur je Konto · SSL/TLS, STARTTLS |
+| **Konten** | Beliebig viele IMAP/SMTP-Konten · Assistent findet die Server-Einstellungen selbst (Autoconfig des Anbieters, Thunderbird-Anbieterdatenbank, MX-Eintrag) · Verbindungstest · Farbe, Absendername, Signatur je Konto · Reihenfolge per Ziehen, gleich in Einstellungen und Seitenleiste · je Konto wählbar, ob es in den gemeinsamen Ansichten erscheint · SSL/TLS, STARTTLS |
 | **Empfangen** | Neue Mails im Posteingang kommen sofort an (IMAP IDLE), übrige Ordner im einstellbaren Abstand · Desktop-Benachrichtigung + Hinweiston · Ordnerbaum mit Ungelesen-Zählern · Speicherbelegung (Quota) |
 | **Volltextsuche** | Durchsucht Betreff, Absender, Empfänger, ganzen Text und Anhangnamen aller Konten (SQLite FTS5) · Umlaute/Akzente egal · Wortanfänge, „Wortfolgen“, ODER · Filter `von:` `an:` `betreff:` `anhang:` `hat:anhang` `ist:ungelesen` `ist:markiert` `nach:` `vor:` `in:` · Vorschläge (Personen, letzte Suchen) |
 | **Treffer finden** | Jedes Suchwort in eigener Farbe markiert – in der Liste und in der geöffneten Mail · springt direkt zur ersten Fundstelle · Treffer-Navigation (Enter/F3, Umschalt+Enter) · Suche in der offenen Mail (Strg+F) |

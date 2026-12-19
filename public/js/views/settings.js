@@ -2,7 +2,7 @@ import { ZOOM_PRESETS, zoomFactor, zoomPercent } from '../zoom.js';
 import { themeOptions } from '../appearance.js';
 // Sendma – Einstellungen
 import { $, $$, h, esc, icon, api, toast, errToast, modal, confirmBox, fmtDate } from '../ui.js';
-import { S, on, refreshState, saveSettings, accountById, foldersOf, folderName, go } from '../store.js';
+import { S, on, fire, refreshState, saveSettings, accountById, foldersOf, folderName, go } from '../store.js';
 import { openCaldavDialog, openGoogleDialog, editCalendar } from './calendar.js';
 
 let root, offs = [];
@@ -48,13 +48,16 @@ function bindToggles(el) {
 }
 
 // ---------- Konten ----------
+let orderDrag = false;
 function drawAccounts() {
-  const body = $('#set-body'); if (!body || current !== 'accounts') return;
+  const body = $('#set-body'); if (!body || current !== 'accounts' || orderDrag) return;
   body.innerHTML = `<div class="card"><h3>${icon('globe')}E-Mail-Konten<span class="muted">${S.accounts.length} ${S.accounts.length === 1 ? 'Konto' : 'Konten'}</span><button class="btn sm primary" id="acc-add">${icon('plus')}Konto hinzufügen</button></h3>
-    <div id="acc-list">${S.accounts.map((a) => `<div class="acc-row" style="--acc:${a.color}"><span class="acc-dot" style="width:16px;height:16px"></span>
+    ${S.accounts.length > 1 ? '<p class="muted small acc-hint">Konto mit der Maus an die gewünschte Stelle ziehen – die Seitenleiste zeigt dieselbe Reihenfolge. „Gemeinsam anzeigen“ legt fest, ob die E-Mails des Kontos im Posteingang und den anderen gemeinsamen Ansichten erscheinen.</p>' : ''}
+    <div id="acc-list">${S.accounts.map((a) => `<div class="acc-row" data-acc-id="${a.id}" style="--acc:${a.color}">${S.accounts.length > 1 ? `<button type="button" class="acc-grip" data-tip="Ziehen zum Verschieben" aria-label="${esc(a.name)} verschieben, auch mit Pfeil hoch und runter">${icon('grip')}</button>` : ''}<span class="acc-dot" style="width:16px;height:16px"></span>
       <div class="info"><b>${esc(a.name)}</b><span>${esc(a.email)} · ${esc(a.imap_host)}</span>${a.sync_error ? `<div class="err">${esc(a.sync_error)}</div>` : `<div class="muted small">${a.last_sync ? `zuletzt abgerufen ${esc(fmtDate(a.last_sync))}` : 'noch nicht abgerufen'}</div>`}</div>
+      <div class="acc-acts">${S.accounts.length > 1 ? `<label class="acc-uni">Gemeinsam anzeigen<span class="toggle"><input type="checkbox" data-uni="${a.id}" ${a.unified ? 'checked' : ''}><span></span></span></label>` : ''}
       <button class="btn sm" data-a="sync" data-id="${a.id}">${icon('refresh')}Abrufen</button><button class="btn sm" data-a="edit" data-id="${a.id}">${icon('pen')}Bearbeiten</button>
-      <button class="icon-btn sm danger" data-a="del" data-id="${a.id}" data-tip="Konto entfernen">${icon('trash')}</button></div>`).join('') || '<p class="muted">Noch kein Konto eingerichtet.</p>'}</div>
+      <button class="icon-btn sm danger" data-a="del" data-id="${a.id}" data-tip="Konto entfernen">${icon('trash')}</button></div></div>`).join('') || '<p class="muted">Noch kein Konto eingerichtet.</p>'}</div>
     </div>
     <div class="note">${icon('lock', 'icon-sm')} Passwörter werden verschlüsselt auf diesem Rechner gespeichert (<code>~/.config/sendma</code>). Die E-Mails bleiben auf dem Server deines Anbieters; Sendma hält eine lokale Kopie für die schnelle Suche.</div>`;
   $('#acc-add').onclick = () => openWizard();
@@ -67,8 +70,86 @@ function drawAccounts() {
       await api(`/accounts/${a.id}`, { method: 'DELETE' }).catch(errToast); await refreshState(); drawAccounts(); toast('Konto entfernt', { type: 'ok' });
     }
   };
+  body.querySelector('#acc-list').onchange = async (e) => {
+    const inp = e.target.closest('[data-uni]'); if (!inp) return;
+    const a = accountById(inp.dataset.uni);
+    const unified = inp.checked ? 1 : 0;
+    try {
+      await api(`/accounts/${a.id}`, { method: 'PUT', body: { unified } });
+      toast(unified ? `${a.name} erscheint in den gemeinsamen Ansichten` : `${a.name} erscheint nur noch im eigenen Bereich`, { type: 'ok' });
+    } catch (err) { errToast(err); }
+    refreshState().catch(errToast);
+  };
+  bindOrder(body.querySelector('#acc-list'));
   const edit = Number(qparams().get('edit'));
   if (edit && accountById(edit)) { history.replaceState(null, '', '#/settings/accounts'); openWizard(accountById(edit)); }
+}
+
+// Reihenfolge der Konten: Zeile ziehen oder am Griff mit Pfeil hoch/runter
+function bindOrder(list) {
+  const rows = () => [...list.querySelectorAll('.acc-row')];
+  const save = async () => {
+    const ids = rows().map((r) => Number(r.dataset.accId));
+    if (ids.every((id, i) => id === S.accounts[i]?.id)) { drawAccounts(); return; }
+    S.accounts.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+    fire('state', S); // Seitenleiste sofort mitziehen
+    try { await api('/accounts/order', { method: 'PUT', body: { ids } }); }
+    catch (e) { errToast(e); refreshState().catch(() => {}); }
+  };
+  list.addEventListener('keydown', (e) => {
+    const row = e.target.closest('.acc-grip')?.closest('.acc-row');
+    if (!row || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    e.preventDefault();
+    const other = e.key === 'ArrowUp' ? row.previousElementSibling : row.nextElementSibling;
+    if (!other) return;
+    if (e.key === 'ArrowUp') other.before(row); else other.after(row);
+    save();
+    const grip = $(`#acc-list [data-acc-id="${row.dataset.accId}"] .acc-grip`);
+    grip?.focus(); grip?.scrollIntoView({ block: 'nearest' });
+  });
+  list.addEventListener('pointerdown', (e) => {
+    const row = e.target.closest('.acc-row');
+    if (e.button !== 0 || !row || rows().length < 2 || e.target.closest('button:not(.acc-grip), label')) return;
+    const page = list.closest('.scroll-page');
+    const startY = e.clientY;
+    let y = startY, frame = 0, last = 0;
+    const place = () => {
+      const before = rows().find((r) => { if (r === row) return false; const b = r.getBoundingClientRect(); return y < b.top + b.height / 2; }) || null;
+      if (before !== row.nextElementSibling) list.insertBefore(row, before);
+    };
+    // am oberen und unteren Rand weiterblättern
+    const tick = (now) => {
+      const dt = last ? Math.min(0.2, (now - last) / 1000) : 0; // Tempo unabhängig von der Bildrate
+      last = now;
+      const b = page.getBoundingClientRect();
+      const edge = 70;
+      const d = y < b.top + edge ? y - b.top - edge : y > b.bottom - edge ? y - b.bottom + edge : 0;
+      if (d && dt) page.scrollTo({ top: page.scrollTop + Math.max(-1200, Math.min(1200, d * 16)) * dt, behavior: 'instant' });
+      place();
+      frame = requestAnimationFrame(tick);
+    };
+    const move = (ev) => {
+      y = ev.clientY;
+      if (orderDrag || Math.abs(y - startY) < 5) return;
+      orderDrag = true;
+      row.classList.add('dragging');
+      document.documentElement.classList.add('acc-sorting');
+      frame = requestAnimationFrame(tick);
+    };
+    const end = (keep) => {
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', cancel); removeEventListener('blur', cancel); removeEventListener('keydown', key, true);
+      cancelAnimationFrame(frame);
+      document.documentElement.classList.remove('acc-sorting');
+      row.classList.remove('dragging');
+      if (!orderDrag) return;
+      orderDrag = false;
+      if (keep && list.isConnected) { place(); save(); } else drawAccounts();
+    };
+    const up = () => end(true);
+    const cancel = () => end(false);
+    const key = (ev) => { if (ev.key === 'Escape' && orderDrag) { ev.preventDefault(); ev.stopPropagation(); cancel(); } };
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', cancel); addEventListener('blur', cancel); addEventListener('keydown', key, true);
+  });
 }
 
 const secSel = (name, val) => `<select class="input" data-k="${name}">${SEC.map(([v, t]) => `<option value="${v}" ${Number(val) === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`;

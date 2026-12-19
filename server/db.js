@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS accounts (
   secret TEXT,
   signature TEXT DEFAULT '',
   sort INTEGER DEFAULT 0,
+  unified INTEGER DEFAULT 1,
   sync_error TEXT,
   last_sync INTEGER,
   quota_used INTEGER, quota_total INTEGER,
@@ -147,6 +148,9 @@ CREATE TABLE IF NOT EXISTS settings (
   const have = new Set(db.prepare('PRAGMA table_info(contacts)').all().map((c) => c.name));
   for (const col of ['mobile', 'position', 'address', 'website', 'birthday']) if (!have.has(col)) db.exec(`ALTER TABLE contacts ADD COLUMN ${col} TEXT`);
 }
+
+// Auswahl für die gemeinsamen Ansichten nachrüsten: bisherige Konten bleiben alle sichtbar
+if (!db.prepare('PRAGMA table_info(accounts)').all().some((c) => c.name === 'unified')) db.exec('ALTER TABLE accounts ADD COLUMN unified INTEGER DEFAULT 1');
 
 export const DEFAULT_SETTINGS = {
   theme: 'aurora',            // Farbwelt

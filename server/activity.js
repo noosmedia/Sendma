@@ -1,6 +1,8 @@
 // Alle Übersichtsabfragen verwenden dieselben Ordner und lokale Kalendertage.
 // Ein Tag an der Zeitumstellung kann 23 oder 25 Stunden lang sein.
 export const RECEIVED = "COALESCE(f.special,'') NOT IN ('trash','junk','sent','drafts')";
+// Nur Konten, die in den gemeinsamen Ansichten erscheinen sollen (Einstellungen → Konten)
+export const UNIFIED = 'm.account_id NOT IN (SELECT id FROM accounts WHERE unified = 0)';
 const SENT = "f.special='sent'";
 const SOURCE = 'FROM messages m JOIN folders f ON f.id=m.folder_id';
 const WEEKDAY = "CAST(strftime('%w', m.date/1000,'unixepoch','localtime') AS INTEGER)";
@@ -19,14 +21,14 @@ export function activity(db, now) {
   const rows = db.prepare(`SELECT date(m.date/1000,'unixepoch','localtime') d,
     SUM(CASE WHEN ${RECEIVED} THEN 1 ELSE 0 END) recv,
     SUM(CASE WHEN ${SENT} THEN 1 ELSE 0 END) sent
-    ${SOURCE} WHERE m.date >= ? AND m.date < ? GROUP BY d`).all(midnight(now, -29), end);
+    ${SOURCE} WHERE ${UNIFIED} AND m.date >= ? AND m.date < ? GROUP BY d`).all(midnight(now, -29), end);
   const byDay = new Map(rows.map((r) => [r.d, r]));
   const days = Array.from({ length: 30 }, (_, i) => {
     const d = dateKey(new Date(midnight(now, i - 29)));
     return byDay.get(d) || { d, recv: 0, sent: 0 };
   });
   const heat = db.prepare(`SELECT ${WEEKDAY} wd, ${HOUR} h, COUNT(*) n
-    ${SOURCE} WHERE m.date >= ? AND m.date < ? AND ${RECEIVED} GROUP BY wd, h`).all(midnight(now, -89), end);
+    ${SOURCE} WHERE ${UNIFIED} AND m.date >= ? AND m.date < ? AND ${RECEIVED} GROUP BY wd, h`).all(midnight(now, -89), end);
   return { days, heat };
 }
 
@@ -47,7 +49,7 @@ export function activityMessages(db, query, now = new Date()) {
     params = [midnight(now, -89), midnight(now, 1), ...slot.split('-').map(Number)];
   } else return null;
   const items = db.prepare(`SELECT m.id, m.folder_id, m.account_id, m.date, m.subject, m.from_name, m.from_addr, m.to_json, m.seen, f.special
-    ${SOURCE} WHERE m.date >= ? AND m.date < ? AND ${filter}
+    ${SOURCE} WHERE ${UNIFIED} AND m.date >= ? AND m.date < ? AND ${filter}
     ORDER BY m.date DESC, m.id DESC LIMIT 51 OFFSET ?`).all(...params, offset);
   return { items: items.slice(0, 50), more: items.length > 50 };
 }

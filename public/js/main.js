@@ -256,7 +256,7 @@ function initEvents() {
     if (S.settings.notifySound !== false) chime();
     const first = d.items?.[0];
     toast(d.snoozed ? (d.count === 1 ? 'Zurückgestellte E-Mail ist wieder da' : `${d.count} zurückgestellte E-Mails sind wieder da`) : (d.count === 1 ? `Neue E-Mail von ${first?.from || '?'}` : `${d.count} neue E-Mails`),
-      { icon: d.snoozed ? 'clock' : 'mail', sub: first?.subject || '', ms: 6000, action: first ? () => go(`#/mail/inbox?m=${first.id}`) : null, actionLabel: 'Öffnen' });
+      { icon: d.snoozed ? 'clock' : 'mail', sub: first?.subject || '', ms: 6000, action: first ? () => go(`#/mail/inbox?${accountById(d.accountId)?.unified === 0 ? `account=${d.accountId}&` : ''}m=${first.id}`) : null, actionLabel: 'Öffnen' });
   });
   es.addEventListener('outbox', (e) => {
     const d = JSON.parse(e.data);

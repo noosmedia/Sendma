@@ -588,6 +588,17 @@ textarea.editor { border: 0; background: transparent; resize: none; font-family:
 .layout-card .pv i { border-radius: 4px; background: color-mix(in oklab, var(--accent-1) 40%, transparent); }
 .layout-card .pv i:nth-child(2) { background: color-mix(in oklab, var(--accent-2) 30%, transparent); }
 .acc-row { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 16px; background: var(--glass); margin-bottom: 10px; }
+.acc-row[data-acc-id] { cursor: grab; user-select: none; -webkit-user-select: none; transition: background .15s, box-shadow .15s; }
+.acc-row[data-acc-id] { flex-wrap: wrap; }
+.acc-row[data-acc-id] .info { flex: 1 1 240px; overflow-wrap: anywhere; }
+.acc-acts { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px 14px; margin-left: auto; }
+.acc-row.dragging { background: var(--glass-3); box-shadow: 0 0 0 2px var(--accent-2), 0 12px 30px rgba(0,0,0,.28); }
+.acc-sorting, .acc-sorting * { cursor: grabbing !important; }
+.acc-grip { display: inline-grid; place-items: center; width: 24px; height: 32px; margin: 0 -6px 0 -6px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--text-3); cursor: grab; flex: none; touch-action: none; }
+.acc-grip svg { width: 18px; height: 18px; }
+.acc-row:hover .acc-grip { color: var(--text); }
+.acc-uni { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text-2); cursor: pointer; white-space: nowrap; flex: none; }
+.acc-hint { margin: 0 0 14px; line-height: 1.5; }
 .acc-row .info { flex: 1; min-width: 0; }
 .acc-row .info b { display: block; }
 .acc-row .info span { color: var(--text-3); font-size: 13px; }
@@ -770,6 +781,9 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 input[type=number] { -moz-appearance: textfield; }
 input[type=search]::-webkit-search-cancel-button, input[type=search]::-webkit-search-decoration { -webkit-appearance: none; display: none; }
 .search-clear { flex: none; }
+.pw-wrap { position: relative; display: block; width: 100%; }
+.pw-wrap .input { padding-right: 46px; }
+.pw-eye { position: absolute; right: 5px; top: 4px; background: none; color: var(--text-2); }
 .dp { padding: 12px; width: 280px; }
 .dp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 14px; }
 .dp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
